@@ -126,7 +126,9 @@ test("applies the approved docs patch and hands the saved brief to delivery", as
       references: [specPath, adrPath],
     },
   };
-  const run = harness(cwd, [ready(documents), plan], {
+  const shaped = ready(documents);
+  shaped.brief.title = "ldi-123: Late carrier updates";
+  const run = harness(cwd, [shaped, plan], {
     confirm: async (title) => {
       if (title === "Plan approval") return false;
       assert.equal(await readFile(join(cwd, specPath), "utf8"), existing);
