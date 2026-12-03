@@ -1,0 +1,165 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { requireProcessSuccess } from "../../utils/agent-session.ts";
+
+import { assertRegularPath } from "../../utils/project-path.ts";
+
+type DocumentEdit = {
+  path: string;
+  summary: string;
+  content: string;
+};
+
+const gitTimeout = 30_000;
+const c4ExportTimeout = 180_000;
+const renderedC4 = "docs/architecture/c4/rendered-diagrams";
+const documentPaths = [
+  /^docs\/architecture\/adrs\/.+\.md$/,
+  /^docs\/architecture\/c4\/.+\.c4$/,
+  /^docs\/domain\/tactical-design\/.+\.md$/,
+  /^docs\/domain\/strategic-design\/.+\.(?:md|excalidraw|svg)$/,
+];
+
+async function checkC4Exports(pi: ExtensionAPI, cwd: string) {
+  const status = await pi.exec(
+    "git",
+    ["status", "--short", "--untracked-files=all", "--", renderedC4],
+    { cwd, timeout: gitTimeout },
+  );
+  requireProcessSuccess("Checking C4 exports", status);
+  if (status.stdout.trim()) {
+    throw new Error(
+      "Existing edits to the C4 exports need to be resolved before regenerating them.",
+    );
+  }
+}
+
+async function preparePatch(
+  pi: ExtensionAPI,
+  cwd: string,
+  directory: string,
+  edits: DocumentEdit[],
+) {
+  const seen = new Set<string>();
+  const changed: DocumentEdit[] = [];
+  for (const edit of edits) {
+    const { path } = edit;
+    const validParts = path
+      .split("/")
+      .every((part) => /^[\w-][\w.-]*$/.test(part));
+    const validDoc = documentPaths.some((pattern) => pattern.test(path));
+    if (!validParts || !validDoc || path.startsWith(`${renderedC4}/`)) {
+      throw new Error(
+        `The proposed edit is outside the shaping documentation scope: ${path}`,
+      );
+    }
+    if (seen.has(path)) throw new Error(`The proposal repeats ${path}`);
+    seen.add(path);
+
+    const previous = await assertRegularPath(cwd, path);
+    let current: string | undefined;
+    if (previous) current = await readFile(join(cwd, path), "utf8");
+    if (edit.content === current) continue;
+
+    const after = join(directory, "after", path);
+    await mkdir(dirname(after), { recursive: true });
+    await writeFile(after, edit.content);
+    if (current !== undefined) {
+      const before = join(directory, "before", path);
+      await mkdir(dirname(before), { recursive: true });
+      await writeFile(before, current);
+    }
+    changed.push(edit);
+  }
+
+  for (const { path } of changed) {
+    if (
+      path.endsWith(".excalidraw") &&
+      !changed.some(
+        (edit) => edit.path === path.replace(/\.excalidraw$/, ".svg"),
+      )
+    ) {
+      throw new Error(`Include the corresponding SVG export for ${path}.`);
+    }
+  }
+
+  if (changed.length === 0) return { patch: "", changed, regenerateC4: false };
+
+  const result = await pi.exec(
+    "git",
+    [
+      "diff",
+      "--no-index",
+      "--no-prefix",
+      "--no-ext-diff",
+      "--no-renames",
+      "--no-color",
+      "--",
+      "before",
+      "after",
+    ],
+    { cwd: directory, timeout: gitTimeout },
+  );
+  if (result.code !== 1 || result.killed || result.truncated) {
+    requireProcessSuccess("Preparing the documentation patch", result);
+    throw new Error("The documentation proposal did not produce a patch.");
+  }
+
+  const regenerateC4 = changed.some(({ path }) => path.endsWith(".c4"));
+  if (regenerateC4) await checkC4Exports(pi, cwd);
+
+  const patch = join(directory, "docs.patch");
+  await writeFile(patch, result.stdout);
+  const check = await pi.exec("git", ["apply", "--check", "-p1", patch], {
+    cwd,
+    timeout: gitTimeout,
+  });
+  requireProcessSuccess("Checking the documentation patch", check);
+
+  return { patch: result.stdout, changed, regenerateC4 };
+}
+
+export async function withDocumentPatch(
+  pi: ExtensionAPI,
+  cwd: string,
+  edits: DocumentEdit[],
+  review: (patch: Awaited<ReturnType<typeof preparePatch>>) => Promise<boolean>,
+) {
+  const directory = await mkdtemp(join(tmpdir(), "pi-shape-"));
+  try {
+    await mkdir(join(directory, "before"));
+    await mkdir(join(directory, "after"));
+    const proposal = await preparePatch(pi, cwd, directory, edits);
+    if (!(await review(proposal))) return undefined;
+
+    if (proposal.regenerateC4) await checkC4Exports(pi, cwd);
+    const paths = proposal.changed.map(({ path }) => path);
+    if (paths.length > 0) {
+      const patchPath = join(directory, "docs.patch");
+      const result = await pi.exec("git", ["apply", "-p1", patchPath], {
+        cwd,
+        timeout: gitTimeout,
+      });
+      requireProcessSuccess(
+        "Applying the approved documentation patch",
+        result,
+      );
+    }
+    if (proposal.regenerateC4) {
+      const result = await pi.exec("pnpm", ["c4:export"], {
+        cwd,
+        timeout: c4ExportTimeout,
+      });
+      requireProcessSuccess(
+        "C4 export after applying the documentation patch",
+        result,
+      );
+      paths.push(`${renderedC4}/ (regenerated by pnpm c4:export)`);
+    }
+    return paths;
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}

@@ -7,6 +7,11 @@ The project documentation is organized into multiple areas:
 - [C4 architecture](docs/architecture/c4/) maintained in LikeC4
 - [Domain design](docs/domain/) covering strategic and tactical models
 
+### Ticket-to-implementation workflow
+
+Use `/shape` to agree on a ticket and `/implement` to deliver the approved brief.
+See the [Pi workflow guide](.pi/README.md) for command examples, clarification limits, and a setup test.
+
 ### C4 Diagrams
 
 The architecture is maintained using LikeC4.

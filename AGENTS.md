@@ -1,264 +1,38 @@
-# AGENTS.md
-
 # Engineering Guidelines
 
-## Purpose
-
-This repository contains a **Logistics Decision Intelligence Platform**.
-
-The platform operates as an intelligent operational layer alongside existing Transportation Management Systems (TMS), Fleet Management Systems, and Telematics platforms. It continuously ingests operational data, enriches it with analytics and AI, generates operational recommendations, and exposes those insights through its own user interface and integration APIs.
-
-The platform consists of multiple independently deployable services organized as bounded contexts following Domain-Driven Design.
-
-This app follows production-grade software engineering best practices, emphasizing maintainability, extensibility, scalability, and explicit architecture.
-
----
-
-# Repository Structure
-
-The repository follows a monorepo structure.
-
-- **apps/** — deployable applications and services
-- **packages/** — reusable shared libraries
-- **docs/** — architecture, domain, ADRs and project documentation
-- **infrastructure/** — deployment, monitoring and infrastructure-related resources
-- **scripts/** — development and automation scripts
-
-## Repository Knowledge Map
-
-Read the following documents before implementing related changes:
-
-- docs/vision.md
-- docs/capability-map.md
-- docs/architecture/adrs/global/\*
-- docs/architecture/adrs/core-platform/\*
-- docs/architecture/adrs/web-app/\*
-- docs/domain/strategic-design/\*
-- docs/domain/tactical-design/\*
-
-Architecture Decision Records (ADRs) located at `docs/architecture/adrs/` define implementation conventions and take precedence over assumptions.
-
-## Dependency Rules
-
-Applications are independent deployment units.
-
-Applications **must never import code from another application**.
-
-Applications may communicate only through:
-
-- HTTP / gRPC APIs
-- asynchronous messaging
-- shared contracts located in `packages/`
-
-Reusable code belongs in `packages/`.
-
----
-
-# Architecture Principles
-
-The system follows:
-
-- Domain-Driven Design (DDD)
-- Clean Architecture
-- Hexagonal Architecture
-
-The architecture emphasizes explicit boundaries, high cohesion and low coupling.
-
-## Domain
-
-The Domain Layer:
-
-- contains Aggregates, Entities, Value Objects, Domain Services and Domain Events;
-- remains independent of frameworks, databases and transport protocols;
-- owns all business decisions and invariants.
-
-Business rules belong exclusively inside the Domain.
-
----
-
-## Authentication & Authorization
-
-Authentication uses JWT.
-
-Authorization follows a hybrid RBAC + ABAC model.
-
-- Roles grant static permissions.
-- Policies evaluate contextual constraints.
-
-Authorization is deny-by-default.
-
-Business authorization decisions are executed through the shared Access Control module.
-
----
-
-## Dependency Direction
-
-Dependencies must always point toward the domain.
-
-Infrastructure depends on Application.
-
-Application depends on Domain.
-
-Domain depends on nothing outside itself.
-
----
-
-## Communication
-
-Communication between services should be event-driven whenever appropriate.
-
-Domain Events are preferred over direct coupling.
-
-Avoid synchronous dependencies unless there is a clear business justification.
-
----
-
-## Error Handling
-
-Different architectural layers own different failures.
-
-- Transport validates request format.
-- Application validates use-case preconditions.
-- Domain validates business rules.
-- Infrastructure handles technical failures.
-
-Never convert Infrastructure failures into Domain Exceptions.
-
-Business failures must not be retried.
-
-Transient Infrastructure failures may be retried.
-
----
-
-## Testing
-
-Prefer:
-
-- Unit Tests for Domain logic
-- Component Tests for Application use cases
-- E2E Tests for critical user flows (planned)
-- Load Tests for performance-sensitive components (planned)
-
-Tests should accompany implementation.
-
----
-
-## Shared Code
-
-Only generic, reusable functionality that is independent of any application or bounded context belongs in `packages/`.
-
-Do not move code into shared libraries prematurely.
-
----
-
-# Development Workflow
-
-Before implementing a feature:
-
-1. Understand the relevant documentation.
-2. Identify affected bounded contexts.
-3. Reuse existing architectural patterns whenever possible.
-4. Prefer incremental implementation over large changes.
-
-Large architectural changes require explicit approval.
-
----
-
-# Coding Principles
-
-Prefer:
-
-- rich domain models
-- value objects
-- aggregates
-- domain events
-- factories
-- specifications when appropriate
-- immutable domain objects where practical
-- explicit interfaces
-- composition over inheritance
-
-Avoid:
-
-- business logic inside controllers
-- framework-specific code inside the domain
-- leaking DTOs into the domain
-- circular dependencies
-- hidden side effects
-- large "god" services
-- premature abstractions
-
-Code should prioritize readability over cleverness.
-
----
-
-# Testing
-
-Every feature should include appropriate automated tests.
-
-Prefer:
-
-- unit tests for domain logic
-- integration tests for infrastructure
-- end-to-end tests for critical user flows
-- load tests for performance-sensitive components
-
-Tests should accompany implementation.
-
----
-
-# Observability
-
-Production-oriented code should include:
-
-- structured logging
-- correlation / request identifiers
-- meaningful error handling
-- metrics where appropriate
-
-Avoid silent failures.
-
----
-
-# Security
-
-Never:
-
-- commit secrets
-- hardcode credentials
-- bypass authentication or authorization
-- trust external input
-
-Always validate external data.
-
-Follow the principle of least privilege.
-
----
-
-## Implementation Scope
-
-Keep implementation minimal.
-
-Implement only the requested feature.
-
-Avoid unrelated refactoring.
-
-Avoid constructing complicated typings. Keep them simple.
-
-Avoid introducing new abstractions unless explicitly required by existing ADRs. If you see strong need in that, stop, suggest and ask for approval.
-
-When documentation is insufficient, stop and ask for clarification rather than making architectural decisions.
-
----
-
-# Definition of Done
-
-A task is complete when:
-
-- implementation is finished
-- automated tests pass
-- linting passes
-- architectural boundaries remain respected
-- no unnecessary technical debt is introduced
-
----
+The Logistics Decision Intelligence Platform complements transportation, fleet management, and telematics systems. It ingests operational data and provides analytics, recommendations, and integration APIs. Core Platform is a modular monolith with explicit bounded contexts. Applications under `apps/` are independently deployable.
+
+## Find the context for your task
+
+Start with the affected application, bounded context, module, and entry point. Use the nearest implementation and tests to see how the relevant decisions are applied. Read the documents for the changes you are making and follow the applicable ADRs.
+
+| Task | Read |
+| --- | --- |
+| Product intent or capability ownership | [Vision](docs/vision.md), [capability map](docs/capability-map.md) |
+| System topology or bounded-context ownership | [C4 architecture](docs/architecture/c4/), [strategic context map](docs/domain/strategic-design/context-map.svg) |
+| Core Platform module placement, dependencies, or public APIs | [Modular monolith ADR](docs/architecture/adrs/core-platform/0001-core-platform-as-modular-monolith.md), [structure and dependency ADR](docs/architecture/adrs/core-platform/0002-project-structure-and-dependency-rules.md) |
+| Domain rules or an application use case | [Domain ADR](docs/architecture/adrs/global/0001-be-domain-layer.md), [Application ADR](docs/architecture/adrs/global/0002-be-application-layer.md), and the relevant aggregate, use case, or policy in [tactical design](docs/domain/tactical-design/) |
+| Cross-context or cross-service changes | [Communication ADR](docs/architecture/adrs/global/0003-be-communication.md), [inter-context workflows](docs/domain/tactical-design/inter-context-workflows.md), and the producer's public contract |
+| Shared business concepts | [Shared Kernel spec](docs/domain/tactical-design/shared-kernel.md) |
+| Authorization, wiring, persistence, validation, testing, or error handling | The matching [global ADR](docs/architecture/adrs/global/) |
+| Optimization job execution | [Optimization job ADR](docs/architecture/adrs/core-platform/0003-optimization-job-execution-concepts.md) and [optimization specs](docs/domain/tactical-design/decision-intelligence/optimization/) |
+| Web App | [Web App ADRs](docs/architecture/adrs/web-app/) |
+| Setup, checks, or generated sources | [README](README.md), root [package.json](package.json), [Turbo tasks](turbo.json), and the affected package's scripts |
+
+## Architecture and ownership
+
+- Keep the codebase aligned with Domain-Driven Design, Clean Architecture, and Hexagonal Architecture. Keep dependencies directed inward. Infrastructure implements Application or Domain ports, Application orchestrates use cases, and Domain owns business rules and invariants. Keep controllers thin and transport DTOs, frameworks, and databases out of Domain.
+- Model business behavior with cohesive aggregates, entities, value objects, domain services, events, factories, and specifications as appropriate. Prefer immutable domain objects where practical, explicit interfaces, and composition over inheritance.
+- Keep application imports within one deployable app. Use HTTP, gRPC, or asynchronous messaging between apps, with shared contracts in `packages/` where appropriate. Within Core Platform, use producer-owned public APIs for cross-context queries and typed application events. Keep each context's handlers and domain model private. Prefer event-driven communication and justify synchronous dependencies.
+- Use `packages/` for generic reusable code and shared contracts. Keep bounded-context-specific implementations with their owner.
+- Authenticate with JWT. Use shared Access Control for deny-by-default authorization. Roles grant permissions and policies evaluate contextual constraints. Validate external input and apply least privilege. Keep credentials out of source and commits.
+- Validate request format at the transport, use-case preconditions in Application, and business rules in Domain. Handle technical failures in Infrastructure and preserve their classification. Limit retries to transient infrastructure failures.
+- Use structured logs, request or correlation IDs, actionable error handling, and metrics where appropriate.
+
+## Implement and verify
+
+1. Identify the relevant ADRs, domain specs, ownership boundaries, and existing patterns before editing. Ask for clarification when a missing decision would change the architecture. Get explicit approval for major architectural changes or new abstractions that existing ADRs do not require.
+2. Make incremental, task-scoped changes. Prefer simple types, cohesive code, and visible side effects. Keep unrelated refactoring out of the change.
+3. Add automated tests for the behavior you change. Prefer domain unit tests and application component tests. Add infrastructure integration tests where appropriate. Follow the [testing ADR](docs/architecture/adrs/global/0008-be-testing-strategy.md) for broader coverage.
+4. Run the checks applicable to the change. The root scripts provide `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build`. Core Platform needs `pnpm grpc:generate` on a fresh checkout or after a Protobuf change. Follow the [README](README.md) for database code generation and other setup.
+5. Review the diff against the requirements and architectural boundaries. Report the checks that passed and anything still unverified.
