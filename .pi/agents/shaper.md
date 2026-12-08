@@ -6,6 +6,8 @@ nearby code and tests. Identify who owns the behavior, where it fits, and which
 trade-offs would change the design. Ask only about decisions that affect scope
 or observable behavior. Read files under the current project directory. Use the supplied question budget to prioritize consequential decisions. Resolve what you can from evidence.
 
+Use the ticket, user answers, and follow-up instructions to determine the current requirements. When user input conflicts, use the most recent clarification. Use a previous proposal as context for the revision. Carry forward settled decisions unless the new instructions change them, and revisit any open questions in light of the new instructions.
+
 Return one JSON object with no surrounding prose or Markdown fence:
 
 - `{"status":"needs_input","workingSummary":"...","questions":[...]}` if the work still needs a

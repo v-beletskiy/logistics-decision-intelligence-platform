@@ -76,6 +76,7 @@ function harness(cwd, replies, controls = {}) {
           assert.equal(args[args.indexOf("--tools") + 1], "read,grep,find,ls");
         }
         prompts.push({ role, text: args.at(-1) });
+        if (controls.execAgent) return controls.execAgent(options);
         const reply = replies.shift();
         assert.ok(reply, `Unexpected ${role} session`);
         return { code: 0, stdout: JSON.stringify(reply), stderr: "" };
@@ -101,7 +102,7 @@ function harness(cwd, replies, controls = {}) {
       setStatus() {},
       confirm: controls.confirm ?? (async () => true),
       input: controls.input ?? (async () => undefined),
-      select: controls.select ?? (async () => "One at a time"),
+      select: controls.select ?? (async (_, options) => options[0]),
       editor: controls.editor ?? (async () => undefined),
     },
   };
@@ -109,6 +110,78 @@ function harness(cwd, replies, controls = {}) {
   implement(api);
   return { commands, ctx, messages, notifications, prompts, calls };
 }
+
+test("reports a shaper timeout separately from external termination", async (t) => {
+  const cwd = await fixture(t);
+  for (const killed of [true, false]) {
+    const run = harness(cwd, [], {
+      execAgent: ({ timeout }) => {
+        assert.equal(timeout, 600_000);
+        return { code: 143, killed, truncated: false, stdout: "", stderr: "Request was aborted" };
+      },
+      select: async () => assert.fail("A stopped shaper must not ask for approval"),
+    });
+
+    await run.commands.get("shape")(ticket, run.ctx);
+    const message = killed
+      ? "The shaper session timed out after 600 seconds."
+      : "The shaper session failed (exit 143).";
+    assert.deepEqual(run.notifications, [`${message}\nRequest was aborted`]);
+    assert.deepEqual(run.messages, [`## Ticket text\n\n${ticket}`]);
+    await assert.rejects(readFile(join(cwd, briefPath), "utf8"), { code: "ENOENT" });
+  }
+});
+
+test("accepts follow-up instructions during questions and revises the brief before saving", async (t) => {
+  const cwd = await fixture(t);
+  const addFollowUp = "Add follow-up instructions";
+  const interviewInstructions = "Keep manual carrier updates in scope.\nUse the existing tenant boundary.";
+  const reviewInstructions = "Add an acceptance scenario for duplicate carrier updates.";
+  const revisedDocs = `${updated}\nRecord duplicate carrier updates only once.\n`;
+  const revised = ready([{ path: specPath, summary: "Document duplicate updates.", content: revisedDocs }]);
+  revised.brief.acceptanceScenarios.push("A duplicate carrier update produces one record.");
+  const actions = ["One at a time", addFollowUp, addFollowUp, addFollowUp, "Approve and save brief"];
+  const edits = [interviewInstructions, undefined, reviewInstructions];
+  const run = harness(cwd, [
+    { status: "needs_input", workingSummary: outcome, questions: [question("Which owner?")] },
+    { status: "needs_input", workingSummary: outcome, questions: [question("Which updates?")] },
+    ready([{ path: specPath, summary: "Document late updates.", content: updated }]),
+    revised,
+  ], {
+    select: async (_, options) => {
+      const action = actions.shift();
+      assert.ok(options.includes(action));
+      assert.equal(await readFile(join(cwd, specPath), "utf8"), existing);
+      await assert.rejects(readFile(join(cwd, briefPath), "utf8"), { code: "ENOENT" });
+      return action;
+    },
+    input: async (label) => {
+      assert.match(label, /Which owner\?/);
+      return "Operational Workspace.";
+    },
+    editor: async (label) => {
+      assert.equal(label, addFollowUp);
+      return edits.shift();
+    },
+  });
+
+  await run.commands.get("shape")(ticket, run.ctx);
+  assert.deepEqual(run.notifications, []);
+  assert.deepEqual(actions, []);
+  assert.deepEqual(edits, []);
+  assert.equal(run.prompts.length, 4);
+  const interviewPrompt = run.prompts[2].text;
+  assert.match(interviewPrompt, /Independent questions: soft limit 15, hard limit 20, used 1/);
+  assert.match(interviewPrompt, /Previous shaping pass[\s\S]+Which updates\?/);
+  assert.ok(interviewPrompt.includes(`## User follow-up instructions\n${interviewInstructions}`));
+  const revisionPrompt = run.prompts[3].text;
+  assert.match(revisionPrompt, /Previous brief proposal[\s\S]+Document late updates/);
+  assert.match(revisionPrompt, /Answer 1\nOperational Workspace\./);
+  assert.ok(revisionPrompt.includes(interviewInstructions));
+  assert.ok(revisionPrompt.endsWith(`## User follow-up instructions\n${reviewInstructions}`));
+  assert.equal(await readFile(join(cwd, specPath), "utf8"), revisedDocs);
+  assert.match(await readFile(join(cwd, briefPath), "utf8"), /A duplicate carrier update produces one record/);
+});
 
 test("applies the approved docs patch and hands the saved brief to delivery", async (t) => {
   const cwd = await fixture(t);
@@ -129,11 +202,11 @@ test("applies the approved docs patch and hands the saved brief to delivery", as
   const shaped = ready(documents);
   shaped.brief.title = "ldi-123: Late carrier updates";
   const run = harness(cwd, [shaped, plan], {
-    confirm: async (title) => {
-      if (title === "Plan approval") return false;
+    confirm: async () => false,
+    select: async (_, options) => {
       assert.equal(await readFile(join(cwd, specPath), "utf8"), existing);
       assert.match(run.messages.at(-1), /Documentation patch[\s\S]+\+Record a late/);
-      return true;
+      return options[0];
     },
   });
 
@@ -161,7 +234,7 @@ test("declining approval leaves the documentation and brief untouched", async (t
   const cwd = await fixture(t);
   const run = harness(cwd, [
     ready([{ path: specPath, summary: "Document late updates.", content: updated }]),
-  ], { confirm: async () => false });
+  ], { select: async () => "Cancel" });
   await run.commands.get("shape")(ticket, run.ctx);
   assert.equal(await readFile(join(cwd, specPath), "utf8"), existing);
   await assert.rejects(readFile(join(cwd, briefPath), "utf8"), { code: "ENOENT" });
@@ -175,9 +248,9 @@ test("preserves concurrent documentation edits when an approved patch is stale",
     { path: specPath, summary: "Document late updates.", content: updated },
     { path: adrPath, summary: "Record the decision.", content: "# Ownership\n" },
   ])], {
-    confirm: async () => {
+    select: async (_, options) => {
       await writeFile(join(cwd, specPath), concurrent);
-      return true;
+      return options[0];
     },
   });
   await run.commands.get("shape")(ticket, run.ctx);
@@ -199,12 +272,15 @@ test("offers twenty independent questions and saves the twenty-first as an open 
       assert.match(run.messages.at(-1), /Questions currently known/);
       return "Use existing behavior.";
     },
-    confirm: async () => assert.fail("Open decisions must not trigger approval"),
+    select: async (title, options) => {
+      assert.notEqual(title, "Review the brief");
+      return options[0];
+    },
   });
   const asked = [];
   await run.commands.get("shape")(ticket, run.ctx);
   assert.equal(asked.length, 20);
-  assert.match(run.messages[0], /Questions currently known · 21[\s\S]+Decision 21/);
+  assert.match(run.messages[1], /Questions currently known · 21[\s\S]+Decision 21/);
   assert.match(run.messages.at(-1), /Outside this pass's question limits[\s\S]+Decision 21/);
   assert.match(run.notifications.at(-1), /Draft saved to/);
   const { content, path } = await readDraft(cwd);
@@ -225,7 +301,7 @@ test("passes numbered batch responses to the shaper and saves the ready brief", 
     { status: "needs_input", workingSummary: outcome, questions: [question("Which tenant?", 1)] },
     ready(),
   ], {
-    select: async () => "Answer together",
+    select: async (title, options) => title === "Review the brief" ? options[0] : "Answer together",
     editor: async (_, template) => {
       if (template.includes("Answer 3")) return "### Answer 3\nUse the shipment tenant.";
       assert.match(template, /Answer 1[\s\S]+Answer 2/);
@@ -243,9 +319,11 @@ test("stops a batch with unanswered questions before another planner call", asyn
   const run = harness(cwd, [
     { status: "needs_input", workingSummary: outcome, questions: [question("Which owner?"), question("What outcome?")] },
   ], {
-    select: async () => "Answer together",
+    select: async (title) => {
+      assert.notEqual(title, "Review the brief");
+      return "Answer together";
+    },
     editor: async () => "### Answer 1\nOperational Workspace\n\n### Answer 2\n",
-    confirm: async () => assert.fail("Unanswered questions must not trigger approval"),
   });
   await run.commands.get("shape")(ticket, run.ctx);
   assert.equal(run.prompts.length, 1);
@@ -300,7 +378,7 @@ test("rejects out-of-scope paths and symlink targets before asking for approval"
   for (const path of ["apps/core-platform/file.ts", "docs/domain/tactical-design/../outside.md", linkPath]) {
     const run = harness(cwd, [
       ready([{ path, summary: "Edit a file", content: updated }]),
-    ], { confirm: async () => assert.fail("Unsafe patch must not trigger approval") });
+    ], { select: async () => assert.fail("Unsafe patch must not trigger approval") });
     await run.commands.get("shape")(ticket, run.ctx);
     assert.match(run.notifications.at(-1), /outside the shaping documentation scope|regular file in the checkout/);
   }

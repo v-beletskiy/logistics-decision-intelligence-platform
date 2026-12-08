@@ -21,13 +21,15 @@ import {
 import { assertRegularPath } from "../utils/project-path.ts";
 import { withDocumentPatch } from "./shape/documents.ts";
 
-const shaperSettings = { tools: readOnlyTools, timeout: 180_000 };
+const shaperSettings = { tools: readOnlyTools, timeout: 600_000 };
 const independentQuestionSoftLimit = 15;
 const independentQuestionHardLimit = 20;
 const followUpsPerQuestionSoftLimit = 2;
 const followUpsPerQuestionHardLimit = 3;
 
 const statusKey = "feature-shaping";
+const addFollowUp = "Add follow-up instructions";
+const approveBrief = "Approve and save brief";
 
 const text = Type.String({ pattern: "\\S" });
 const question = Type.Object(
@@ -212,6 +214,19 @@ async function answerQuestions(
   return answers.join("\n\n");
 }
 
+async function chooseShapingAction(
+  ctx: ExtensionCommandContext,
+  title: string,
+  actions: string[],
+) {
+  while (true) {
+    const action = await ctx.ui.select(title, [...actions, addFollowUp, "Cancel"]);
+    if (action !== addFollowUp) return action;
+    const instructions = (await ctx.ui.editor(addFollowUp))?.trim();
+    if (instructions) return { instructions };
+  }
+}
+
 export default function (pi: ExtensionAPI) {
   function show(content: string, customType = statusKey) {
     pi.sendMessage(
@@ -223,7 +238,15 @@ export default function (pi: ExtensionAPI) {
   async function shape(ctx: ExtensionCommandContext, description: string) {
     const asked: NumberedQuestion[] = [];
     const history: string[] = [];
+    let previousProposal = "";
     let mode = "";
+
+    function recordFollowUp(instructions: string, proposal: string) {
+      previousProposal = proposal;
+      history.push(`## User follow-up instructions\n${instructions}`);
+      show(`## Follow-up instructions\n\n${instructions}`, "feature-shaping-follow-up");
+    }
+
     while (true) {
       ctx.ui.setStatus(
         statusKey,
@@ -232,8 +255,9 @@ export default function (pi: ExtensionAPI) {
       const prompt = [
         `## Ticket text\n${description}`,
         clarificationBudget(asked),
+        previousProposal,
         ...history,
-      ].join("\n\n");
+      ].filter(Boolean).join("\n\n");
       const output = await runAgent(
         pi,
         ctx.cwd,
@@ -242,7 +266,12 @@ export default function (pi: ExtensionAPI) {
         prompt,
       );
       const reply = parseReply(shapeReply, output, "shaper");
-      if (reply.status === "ready") return reply.brief;
+      if (reply.status === "ready") {
+        const instructions = await reviewBrief(ctx, description, reply.brief);
+        if (!instructions) return;
+        recordFollowUp(instructions, `## Previous brief proposal\n${output}`);
+        continue;
+      }
 
       const { selected, deferred } = selectQuestions(reply.questions, asked);
       const questions = selected
@@ -285,14 +314,23 @@ export default function (pi: ExtensionAPI) {
       }
 
       ctx.ui.setStatus(statusKey, "Feature shaping: awaiting decisions");
-      if (!mode && selected.length > 1) {
-        mode =
-          (await ctx.ui.select("How would you like to answer?", [
-            "One at a time",
-            "Answer together",
-          ])) ?? "";
-        if (!mode) return undefined;
+      const modes = mode === "Answer together"
+        ? ["Answer together", "One at a time"]
+        : ["One at a time", "Answer together"];
+      const action = await chooseShapingAction(
+        ctx,
+        "How would you like to continue shaping?",
+        selected.length === 1 ? modes.slice(0, 1) : modes,
+      );
+      if (!action || action === "Cancel") return;
+      if (typeof action === "object") {
+        recordFollowUp(
+          action.instructions,
+          [`## Previous shaping pass\n${reply.workingSummary}`, ...sections].join("\n\n"),
+        );
+        continue;
       }
+      mode = action;
       const answers = await answerQuestions(ctx, selected, mode);
       if (!answers) return undefined;
       asked.push(...selected);
@@ -315,11 +353,78 @@ export default function (pi: ExtensionAPI) {
     }
   }
 
+  async function reviewBrief(
+    ctx: ExtensionCommandContext,
+    description: string,
+    draft: Static<typeof brief>,
+  ) {
+    const { ticket, path } = briefPath(description, draft.title);
+    if (await assertRegularPath(ctx.cwd, path)) {
+      throw new Error(
+        `The brief already exists at ${path}. Reuse it or move it before saving a new one.`,
+      );
+    }
+    let instructions: string | undefined;
+    const applied = await withDocumentPatch(
+      pi,
+      ctx.cwd,
+      draft.documents,
+      async (proposal) => {
+        const preview = proposal.changed.map(
+          ({ path, summary }) => `\`${path}\` — ${summary}`,
+        );
+        if (proposal.regenerateC4)
+          preview.push("Regenerate the C4 views with `pnpm c4:export`.");
+        show(
+          `## Brief for approval\n\nSave to \`${path}\`\n\n${formatBrief(ticket, draft, preview)}`,
+        );
+        if (proposal.patch) {
+          const diff = proposal.patch
+            .trimEnd()
+            .split("\n")
+            .map((line) => `    ${line}`)
+            .join("\n");
+          show(`## Documentation patch\n\n${diff}`, "feature-shaping-docs");
+        }
+        ctx.ui.setStatus(statusKey, "Feature shaping: awaiting approval");
+        const action = await chooseShapingAction(ctx, "Review the brief", [approveBrief]);
+        if (typeof action === "object") instructions = action.instructions;
+        return action === approveBrief;
+      },
+    );
+    if (instructions) return instructions;
+    if (!applied) {
+      ctx.ui.notify(
+        "Shaping declined. No documentation or brief was written.",
+        "info",
+      );
+      return;
+    }
+
+    try {
+      await mkdir(join(ctx.cwd, briefDirectory), { recursive: true });
+      await writeFile(
+        join(ctx.cwd, path),
+        formatBrief(ticket, draft, applied),
+        { flag: "wx" },
+      );
+    } catch (error) {
+      if (!applied.length) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `${message}\nThe approved documentation edits were applied. The brief was not saved.`,
+        { cause: error },
+      );
+    }
+    show(
+      `## Brief saved\n\n\`${path}\`\n\nRun \`/implement --brief ${path}\` when you are ready.`,
+    );
+  }
+
   pi.registerCommand("shape", {
     description:
       "Shape pasted ticket text, approve documentation edits, and save an implementation brief",
     handler: async (args, ctx) => {
-      let applied: string[] | undefined;
       try {
         let description = args.trim();
         if (!description) {
@@ -327,67 +432,10 @@ export default function (pi: ExtensionAPI) {
             (await ctx.ui.editor("Paste the ticket description"))?.trim() ?? "";
           if (!description) return;
         }
-        const draft = await shape(ctx, description);
-        if (!draft) return;
-
-        const { ticket, path } = briefPath(description, draft.title);
-        if (await assertRegularPath(ctx.cwd, path)) {
-          throw new Error(
-            `The brief already exists at ${path}. Reuse it or move it before saving a new one.`,
-          );
-        }
-        applied = await withDocumentPatch(
-          pi,
-          ctx.cwd,
-          draft.documents,
-          async (proposal) => {
-            const preview = proposal.changed.map(
-              ({ path, summary }) => `\`${path}\` — ${summary}`,
-            );
-            if (proposal.regenerateC4)
-              preview.push("Regenerate the C4 views with `pnpm c4:export`.");
-            show(
-              `## Brief for approval\n\nSave to \`${path}\`\n\n${formatBrief(ticket, draft, preview)}`,
-            );
-            if (proposal.patch) {
-              const diff = proposal.patch
-                .trimEnd()
-                .split("\n")
-                .map((line) => `    ${line}`)
-                .join("\n");
-              show(`## Documentation patch\n\n${diff}`, "feature-shaping-docs");
-            }
-            ctx.ui.setStatus(statusKey, "Feature shaping: awaiting approval");
-            return ctx.ui.confirm(
-              "Approve shaping?",
-              "Apply the proposed documentation edits and save the Markdown brief?",
-            );
-          },
-        );
-        if (!applied) {
-          ctx.ui.notify(
-            "Shaping declined. No documentation or brief was written.",
-            "info",
-          );
-          return;
-        }
-
-        await mkdir(join(ctx.cwd, briefDirectory), { recursive: true });
-        await writeFile(
-          join(ctx.cwd, path),
-          formatBrief(ticket, draft, applied),
-          { flag: "wx" },
-        );
-        show(
-          `## Brief saved\n\n\`${path}\`\n\nRun \`/implement --brief ${path}\` when you are ready.`,
-        );
+        show(`## Ticket text\n\n${description}`, "feature-shaping-ticket");
+        await shape(ctx, description);
       } catch (error) {
-        let message = error instanceof Error ? error.message : String(error);
-        if (applied?.length) {
-          message +=
-            "\nThe approved documentation edits were applied. The brief was not saved.";
-        }
-        ctx.ui.notify(message, "error");
+        ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
       } finally {
         ctx.ui.setStatus(statusKey, undefined);
       }

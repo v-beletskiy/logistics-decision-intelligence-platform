@@ -59,7 +59,14 @@ export async function runAgent(
     ],
     { cwd, timeout: settings.timeout },
   );
-  requireProcessSuccess(`The ${role} session`, result);
+  const label = `The ${role} session`;
+  // This call passes no abort signal, so a Pi-initiated stop without truncation is a timeout.
+  if (result.killed && !result.truncated) {
+    throw new Error(
+      `${label} timed out after ${settings.timeout / 1000} seconds.\n${processOutput(result)}`.trimEnd(),
+    );
+  }
+  requireProcessSuccess(label, result);
   const output = result.stdout.trim();
   if (!output) throw new Error(`The ${role} returned no output.`);
   return output;
