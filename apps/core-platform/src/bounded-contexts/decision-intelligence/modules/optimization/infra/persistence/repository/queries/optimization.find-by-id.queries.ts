@@ -10,7 +10,7 @@ export interface IFindOptimizationByIdParams {
 /** 'FindOptimizationById' return type */
 export interface IFindOptimizationByIdResult {
   id: string;
-  input_version: number | null;
+  input_version: string;
   revision: string;
   route_id: string;
   status: string;

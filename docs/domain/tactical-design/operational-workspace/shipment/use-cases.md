@@ -11,3 +11,16 @@
 Each command loads or creates the Shipment, invokes Aggregate behavior, and
 persists it through `ShipmentRepository` in the shared command-handler
 transaction boundary.
+
+## Shipment edits that affect route planning
+
+An edit to pickup or delivery coordinates or the requested time window locks
+each planned Route containing the Shipment in its tenant. The use case publishes
+`RouteInputChangedApplicationEvent` for each affected Route in the same
+transaction. Decision Intelligence queues an Optimization for the new snapshot
+fingerprint. The Route revision continues to track writes to the Route itself.
+Address text, weight, and dimensions are outside the current optimization inputs.
+
+Route creation holds shared locks on its Shipment rows until the Route and its
+initial Optimization request commit. Concurrent Shipment edits can then see
+any newly created Routes that reference them.

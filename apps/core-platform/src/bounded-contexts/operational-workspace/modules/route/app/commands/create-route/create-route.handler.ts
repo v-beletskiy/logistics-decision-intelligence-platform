@@ -44,11 +44,11 @@ export class CreateRouteHandler extends CommandHandler {
           stopDetails.map((stop) => [stop.shipmentId.value, stop.shipmentId]),
         ).values(),
       ];
-      const shipments = await this.shipmentRepository.findByIds(
+      const shipmentCount = await this.shipmentRepository.lockByIdsForShare(
         context.tenantId,
         shipmentIds,
       );
-      if (shipments.length !== shipmentIds.length) {
+      if (shipmentCount !== shipmentIds.length) {
         throw new AggregateNotFoundException(
           "One or more route shipments do not exist.",
         );

@@ -12,6 +12,7 @@ import { ShipmentMapper } from "./mappers/shipment.mapper.js";
 import { findShipmentById } from "./queries/shipment.find-by-id.queries.js";
 import { findShipmentsByIds } from "./queries/shipment.find-by-ids.queries.js";
 import { insertShipment } from "./queries/shipment.insert.queries.js";
+import { lockShipmentsByIdsForShare } from "./queries/shipment.lock-by-ids-for-share.queries.js";
 import { updateShipment } from "./queries/shipment.update.queries.js";
 
 @Injectable()
@@ -46,6 +47,18 @@ export class PgShipmentRepository extends ShipmentRepository {
       ids: ids.map((id) => id.value),
     });
     return rows.map((row) => ShipmentMapper.toDomain(row));
+  }
+
+  async lockByIdsForShare(
+    tenantId: string,
+    ids: readonly ShipmentId[],
+  ): Promise<number> {
+    if (ids.length === 0) return 0;
+    const [row] = await this.database.exec(lockShipmentsByIdsForShare, {
+      tenantId,
+      ids: ids.map((id) => id.value),
+    });
+    return row.lockedCount;
   }
 
   async add(tenantId: string, shipment: Shipment): Promise<void> {

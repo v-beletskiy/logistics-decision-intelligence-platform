@@ -24,7 +24,8 @@ QueueOptimizationHandler
 ```
 
 The event handler only creates trusted execution context and delegates the use
-case. The command handler loads the latest Route input, applies
+case. The command handler takes the Route's optimization lock before loading
+the latest Route input, applies
 `OptimizationTriggerPolicy`, cancels any active Optimization, queues the new
 one with its `inputVersion`, and publishes `optimizationJobEnqueuedV1` through
 the transactional outbox.
@@ -32,10 +33,16 @@ the transactional outbox.
 ### Route Input Boundary
 
 Operational Workspace exposes the provider-neutral
-`RoutePlanningSnapshotQuery`, returning `orderedStops`. A Decision Intelligence
+`RoutePlanningSnapshotQuery`, returning `orderedStops` and an opaque input
+version. Operational Workspace computes the version from the Route status and
+the ordered stop identities, shipment pairings, coordinates, time windows, and
+planned times. A Decision Intelligence
 consumer-owned query adapter implements its local `RouteOptimizationInputQuery`,
 requires a non-empty stop list, and extracts the first stop as `fixedOrigin`.
 Optimization terminology does not leak into the provider's public contract.
+
+Shipment edits publish the input-change notification in their write transaction.
+Decision Intelligence compares snapshot fingerprints for equality.
 
 ### Active Optimization Consistency
 
@@ -57,10 +64,12 @@ decision incorrect.
 
 `optimizationJobEnqueuedV1` is consumed by
 `OptimizationExecutionConsumer`. The consumer delegates to
-`ExecuteOptimizationHandler`, which validates the current input version,
-executes the optimizer, persists the completed Optimization and generated
-Recommendations, and publishes one `recommendationAnalysisRequestedV1` per
-Recommendation.
+`ExecuteOptimizationHandler`, which validates the current input version and
+executes the optimizer. Before persisting the result, it takes the same Route
+lock, checks that the original job still owns the active Optimization and
+rechecks the input version. It then persists the completed Optimization and
+generated Recommendations and publishes one `recommendationAnalysisRequestedV1`
+per Recommendation.
 
 The recommendation-analysis events are created by the Decision Intelligence
 Application event factory and published. The complete batch

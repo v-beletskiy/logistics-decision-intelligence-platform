@@ -1,21 +1,21 @@
-import { ASSIGNMENT_ERROR_CODES } from "../modules/assignment/domain/assignment-error-codes.js";
+import { ASSIGNMENT_ERROR_CODES } from "./assignment-error-codes.js";
 import {
   DomainConflictException,
   DomainException,
-} from "../../../shared/domain/domain.exceptions.js";
+} from "../../../../../shared/domain/domain.exceptions.js";
 import {
   type Dimensions,
   VolumeUnit,
   type Weight,
   WeightUnit,
-} from "../../../shared/domain/value-objects/measurement/index.js";
+} from "../../../../../shared/domain/value-objects/measurement/index.js";
 
-import type { Driver } from "../modules/driver/domain/driver.aggregate.js";
-import { DriverStatus } from "../modules/driver/domain/driver.aggregate.js";
-import type { Route } from "../modules/route/domain/route.aggregate.js";
-import { RouteStatus } from "../modules/route/domain/route.aggregate.js";
-import type { Vehicle } from "../modules/vehicle/domain/vehicle.aggregate.js";
-import { VehicleStatus } from "../modules/vehicle/domain/vehicle.aggregate.js";
+import type { Driver } from "../../driver/domain/driver.aggregate.js";
+import { DriverStatus } from "../../driver/domain/driver.aggregate.js";
+import type { Route } from "../../route/domain/route.aggregate.js";
+import { RouteStatus } from "../../route/domain/route.aggregate.js";
+import type { Vehicle } from "../../vehicle/domain/vehicle.aggregate.js";
+import { VehicleStatus } from "../../vehicle/domain/vehicle.aggregate.js";
 
 export interface ShipmentLoad {
   readonly weight: Weight;

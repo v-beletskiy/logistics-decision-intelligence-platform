@@ -129,6 +129,10 @@ class InMemoryRouteRepository extends RouteRepository {
     return this.findById(tenant, id);
   }
 
+  findPlannedByShipmentIdForUpdate(): Promise<readonly LoadedRoute[]> {
+    throw new Error("Not used by this test.");
+  }
+
   add(tenant: string, route: Route): Promise<void> {
     this.records.set(`${tenant}:${route.id.value}`, {
       aggregate: route,
@@ -248,6 +252,13 @@ class InMemoryShipmentRepository extends ShipmentRepository {
       if (shipment !== undefined) found.push(shipment);
     }
     return Promise.resolve(found);
+  }
+
+  async lockByIdsForShare(
+    tenant: string,
+    ids: readonly ShipmentId[],
+  ): Promise<number> {
+    return (await this.findByIds(tenant, ids)).length;
   }
 
   add(tenant: string, shipment: Shipment): Promise<void> {

@@ -5,14 +5,22 @@ import { AggregateNotFoundException } from "../../../../../../../shared/app/app.
 import {
   CommandHandler,
   type DomainEventsSource,
+  type TransactionalCommandResult,
 } from "../../../../../../../shared/app/handlers/command-handler.js";
 import { DomainEventBus } from "../../../../../../../shared/app/messaging/domain-event-bus.js";
 import { IntegrationEventPublisher } from "../../../../../../../shared/app/messaging/integration-event-publisher.js";
 import { TrxManager } from "../../../../../../../shared/app/trx/trx-manager.js";
 import { decisionIntelligenceIntegrationEventFactory } from "../../../../../app/decision-intelligence-integration-events.js";
+import type { RouteReference } from "../../../../../domain/route-reference.js";
 import { OptimizationId } from "../../../domain/optimization-id.js";
-import { OptimizationStatus } from "../../../domain/optimization.aggregate.js";
-import { OptimizationRepository } from "../../../domain/optimization.repository.js";
+import {
+  type Optimization,
+  OptimizationStatus,
+} from "../../../domain/optimization.aggregate.js";
+import {
+  type LoadedOptimization,
+  OptimizationRepository,
+} from "../../../domain/optimization.repository.js";
 import { RouteOptimizationEvaluator } from "../../../domain/route-optimization-evaluator.js";
 import { Recommendation } from "../../../../recommendation/domain/recommendation.aggregate.js";
 import { RecommendationRepository } from "../../../../recommendation/domain/recommendation.repository.js";
@@ -24,9 +32,14 @@ import { CandidateRecommendation } from "../../../domain/candidate-recommendatio
 import { RouteStopReference } from "../../../../../domain/route-stop-reference.js";
 import { ProposedRoutePlan } from "../../../../recommendation/domain/proposed-route-plan.value-object.js";
 import { CostMatrixProvider } from "../../ports/cost-matrix-provider.js";
-import { RouteOptimizationInputQuery } from "../../ports/route-optimization-input.query.js";
+import {
+  type RouteOptimizationInput,
+  RouteOptimizationInputQuery,
+} from "../../ports/route-optimization-input.query.js";
 import { RouteOptimizer } from "../../ports/route-optimizer.js";
 import { ExecuteOptimizationCommand } from "./execute-optimization.command.js";
+
+type InvalidInputReason = "missing-route" | "stale-input";
 
 @Injectable()
 export class ExecuteOptimizationHandler extends CommandHandler {
@@ -45,31 +58,40 @@ export class ExecuteOptimizationHandler extends CommandHandler {
   }
 
   async exec(command: ExecuteOptimizationCommand): Promise<void> {
-    const optimizationId = OptimizationId.from(command.optimizationId);
+    const { tenantId, optimizationId } = command;
     const loaded = await this.optimizationRepository.findById(
-      command.tenantId,
-      optimizationId,
+      tenantId,
+      OptimizationId.from(optimizationId),
     );
     if (!loaded) {
       throw new AggregateNotFoundException("Optimization");
     }
-    if (loaded.aggregate.status !== OptimizationStatus.Queued) {
+    const optimization = loaded.aggregate;
+    if (optimization.status !== OptimizationStatus.Queued) {
       return;
     }
 
     const input = await this.routeInputQuery.get(
-      command.tenantId,
-      loaded.aggregate.routeId.value,
+      tenantId,
+      optimization.routeId.value,
     );
     if (!input) {
-      await this.failIfQueued(command.tenantId, optimizationId);
+      await this.stopQueuedOptimization(tenantId, optimization, "missing-route");
       return;
     }
-    if (input.routeVersion !== loaded.aggregate.inputVersion) {
-      await this.cancelIfQueued(command.tenantId, optimizationId);
+    if (optimization.inputVersion !== input.inputVersion) {
+      await this.stopQueuedOptimization(tenantId, optimization, "stale-input");
       return;
     }
 
+    const candidate = await this.calculateCandidate(optimization.routeId, input);
+    await this.finalizeOptimization(tenantId, optimization, candidate);
+  }
+
+  private async calculateCandidate(
+    routeId: RouteReference,
+    input: RouteOptimizationInput,
+  ): Promise<CandidateRecommendation | undefined> {
     const optimizationStops = [input.fixedOrigin, ...input.stops];
     const matrix = await this.matrixProvider.compute(
       optimizationStops.map((stop) => stop.location),
@@ -84,61 +106,63 @@ export class ExecuteOptimizationHandler extends CommandHandler {
       matrix,
       orderedStopIndexes: solution.orderedStopIndexes,
     });
-    const candidate =
-      evaluation.score > 0
-        ? CandidateRecommendation.create({
-            routeId: loaded.aggregate.routeId,
-            type: RecommendationType.OptimizeRoutePlan,
-            proposedRoutePlan: ProposedRoutePlan.create({
-              orderedRouteStopIds: solution.orderedStopIndexes.map((index) =>
-                RouteStopReference.from(optimizationStops[index]?.routeStopId),
-              ),
-            }),
-            facts: [
-              RecommendationFact.create({
-                metric: RecommendationMetric.TotalDistance,
-                baselineValue: evaluation.baseline.distanceKm,
-                recommendedValue: evaluation.recommended.distanceKm,
-                unit: MeasurementUnit.Kilometers,
-                improvement: evaluation.distanceImprovementPercent,
-              }),
-              RecommendationFact.create({
-                metric: RecommendationMetric.TotalDuration,
-                baselineValue: evaluation.baseline.durationSeconds,
-                recommendedValue: evaluation.recommended.durationSeconds,
-                unit: MeasurementUnit.Seconds,
-                improvement: evaluation.durationImprovementPercent,
-              }),
-            ],
-            score: evaluation.score,
-          })
-        : undefined;
+    if (evaluation.score > 0) {
+      return CandidateRecommendation.create({
+        routeId,
+        type: RecommendationType.OptimizeRoutePlan,
+        proposedRoutePlan: ProposedRoutePlan.create({
+          orderedRouteStopIds: solution.orderedStopIndexes.map((index) =>
+            RouteStopReference.from(optimizationStops[index]?.routeStopId),
+          ),
+        }),
+        facts: [
+          RecommendationFact.create({
+            metric: RecommendationMetric.TotalDistance,
+            baselineValue: evaluation.baseline.distanceKm,
+            recommendedValue: evaluation.recommended.distanceKm,
+            unit: MeasurementUnit.Kilometers,
+            improvement: evaluation.distanceImprovementPercent,
+          }),
+          RecommendationFact.create({
+            metric: RecommendationMetric.TotalDuration,
+            baselineValue: evaluation.baseline.durationSeconds,
+            recommendedValue: evaluation.recommended.durationSeconds,
+            unit: MeasurementUnit.Seconds,
+            improvement: evaluation.durationImprovementPercent,
+          }),
+        ],
+        score: evaluation.score,
+      });
+    }
+    return undefined;
+  }
 
+  private async finalizeOptimization(
+    tenantId: string,
+    queuedOptimization: Optimization,
+    candidate: CandidateRecommendation | undefined,
+  ): Promise<void> {
     await this.execUseCaseTrx(async () => {
-      const current = await this.optimizationRepository.findById(
-        command.tenantId,
-        optimizationId,
+      const current = await this.findQueuedForUpdate(
+        tenantId,
+        queuedOptimization,
       );
-      if (!current || current.aggregate.status !== OptimizationStatus.Queued) {
+      if (!current) {
         return { result: undefined, eventsFrom: [] };
       }
       const currentInput = await this.routeInputQuery.get(
-        command.tenantId,
+        tenantId,
         current.aggregate.routeId.value,
       );
       if (!currentInput) {
-        current.aggregate.fail();
-        await this.optimizationRepository.save(command.tenantId, current);
-        return { result: undefined, eventsFrom: [current.aggregate] };
+        return this.saveInvalidInputOutcome(tenantId, current, "missing-route");
       }
-      if (currentInput.routeVersion !== current.aggregate.inputVersion) {
-        current.aggregate.cancel();
-        await this.optimizationRepository.save(command.tenantId, current);
-        return { result: undefined, eventsFrom: [current.aggregate] };
+      if (current.aggregate.inputVersion !== currentInput.inputVersion) {
+        return this.saveInvalidInputOutcome(tenantId, current, "stale-input");
       }
 
       const optimization = current.aggregate;
-      optimization.start(currentInput.routeVersion);
+      optimization.start(currentInput.inputVersion);
 
       const recommendations = candidate
         ? [
@@ -153,29 +177,13 @@ export class ExecuteOptimizationHandler extends CommandHandler {
           ]
         : [];
 
-      const analysisRequests = recommendations.map((recommendation) => {
-        const event = decisionIntelligenceIntegrationEventFactory.create(
-          recommendationAnalysisRequestedV1,
-          {
-            tenantid: command.tenantId,
-            subject: `recommendation/${recommendation.id.value}`,
-            data: {
-              recommendationId: recommendation.id.value,
-              routeId: recommendation.routeId.value,
-            },
-          },
-        );
-        recommendation.requestAnalysis(event.id);
-        return event;
-      });
-      await this.recommendationRepository.addMany(
-        command.tenantId,
+      await this.saveRecommendationsAndRequestAnalysis(
+        tenantId,
         recommendations,
       );
-      await this.integrationEventPublisher.publishMany(analysisRequests);
 
       optimization.complete();
-      await this.optimizationRepository.save(command.tenantId, current);
+      await this.optimizationRepository.save(tenantId, current);
 
       return {
         result: undefined,
@@ -187,39 +195,72 @@ export class ExecuteOptimizationHandler extends CommandHandler {
     });
   }
 
-  private async failIfQueued(
+  private async saveRecommendationsAndRequestAnalysis(
     tenantId: string,
-    optimizationId: OptimizationId,
+    recommendations: readonly Recommendation[],
+  ): Promise<void> {
+    const analysisRequests = recommendations.map((recommendation) => {
+      const event = decisionIntelligenceIntegrationEventFactory.create(
+        recommendationAnalysisRequestedV1,
+        {
+          tenantid: tenantId,
+          subject: `recommendation/${recommendation.id.value}`,
+          data: {
+            recommendationId: recommendation.id.value,
+            routeId: recommendation.routeId.value,
+          },
+        },
+      );
+      recommendation.requestAnalysis(event.id);
+      return event;
+    });
+    await this.recommendationRepository.addMany(tenantId, recommendations);
+    await this.integrationEventPublisher.publishMany(analysisRequests);
+  }
+
+  private async findQueuedForUpdate(
+    tenantId: string,
+    optimization: Optimization,
+  ) {
+    const active =
+      await this.optimizationRepository.findActiveByRouteIdForUpdate(
+        tenantId,
+        optimization.routeId,
+      );
+    return active?.aggregate.id.equals(optimization.id) &&
+      active.aggregate.status === OptimizationStatus.Queued
+      ? active
+      : null;
+  }
+
+  private async stopQueuedOptimization(
+    tenantId: string,
+    optimization: Optimization,
+    reason: InvalidInputReason,
   ): Promise<void> {
     await this.execUseCaseTrx(async () => {
-      const loaded = await this.optimizationRepository.findById(
-        tenantId,
-        optimizationId,
-      );
-      if (!loaded || loaded.aggregate.status !== OptimizationStatus.Queued) {
+      const loaded = await this.findQueuedForUpdate(tenantId, optimization);
+      if (!loaded) {
         return { result: undefined, eventsFrom: [] };
       }
-      loaded.aggregate.fail();
-      await this.optimizationRepository.save(tenantId, loaded);
-      return { result: undefined, eventsFrom: [loaded.aggregate] };
+
+      return this.saveInvalidInputOutcome(tenantId, loaded, reason);
     });
   }
 
-  private async cancelIfQueued(
+  private async saveInvalidInputOutcome(
     tenantId: string,
-    optimizationId: OptimizationId,
-  ): Promise<void> {
-    await this.execUseCaseTrx(async () => {
-      const loaded = await this.optimizationRepository.findById(
-        tenantId,
-        optimizationId,
-      );
-      if (!loaded || loaded.aggregate.status !== OptimizationStatus.Queued) {
-        return { result: undefined, eventsFrom: [] };
-      }
-      loaded.aggregate.cancel();
-      await this.optimizationRepository.save(tenantId, loaded);
-      return { result: undefined, eventsFrom: [loaded.aggregate] };
-    });
+    loaded: LoadedOptimization,
+    reason: InvalidInputReason,
+  ): Promise<TransactionalCommandResult<void>> {
+    const optimization = loaded.aggregate;
+    if (reason === "missing-route") {
+      optimization.fail();
+    } else {
+      optimization.cancel();
+    }
+
+    await this.optimizationRepository.save(tenantId, loaded);
+    return { result: undefined, eventsFrom: [optimization] };
   }
 }

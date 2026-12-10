@@ -1,0 +1,173 @@
+x-core-platform-build: &core-platform-build
+  build:
+    context: ../..
+    dockerfile: apps/core-platform/Dockerfile
+    target: development
+  init: true
+
+x-core-platform-environment: &core-platform-environment
+  DATABASE_URL: postgresql://postgres:postgres@postgres:5432/logistics_smoke
+  DATABASE_POOL_MAX: "10"
+  RABBITMQ_URL: amqp://logistics:logistics@rabbitmq:5672
+  RABBITMQ_RECONNECT_DELAY_MS: "100"
+  RABBITMQ_RETRY_BASE_DELAY_MS: "100"
+  RABBITMQ_MAX_DELIVERY_ATTEMPTS: "3"
+  OUTBOX_POLL_INTERVAL_MS: "100"
+  OUTBOX_BATCH_SIZE: "50"
+  OUTBOX_MAX_BATCHES_PER_DRAIN: "10"
+  OUTBOX_PROCESSING_LEASE_MS: "30000"
+  JSON_SCHEMA_BASE_URI: https://schemas.logistics-decision-intelligence.com
+
+x-core-platform-api-environment: &core-platform-api-environment
+  <<: *core-platform-environment
+  JWT_ISSUER: core-platform-smoke
+  JWT_AUDIENCE: core-platform
+  JWT_ACCESS_TOKEN_TTL_SECONDS: "900"
+  JWT_PRIVATE_KEY: ${SMOKE_JWT_PRIVATE_KEY}
+  JWT_PUBLIC_KEY: ${SMOKE_JWT_PUBLIC_KEY}
+
+services:
+  core-platform-migrations:
+    <<: *core-platform-build
+    command:
+      - pnpm
+      - --filter
+      - "@logistics-decision-intelligence/core-platform"
+      - db:migrate:dev
+    environment:
+      <<: *core-platform-api-environment
+      PROCESS_ROLE: api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  core-platform-api:
+    <<: *core-platform-build
+    command:
+      - pnpm
+      - --filter
+      - "@logistics-decision-intelligence/core-platform"
+      - dev
+    environment:
+      <<: *core-platform-api-environment
+      PROCESS_ROLE: api
+      HOST: 0.0.0.0
+      PORT: "3000"
+      GRPC_HOST: 0.0.0.0
+      GRPC_PORT: "50051"
+    depends_on:
+      core-platform-migrations:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health/ready').then((response)=>{if(!response.ok)process.exit(1)}).catch(()=>process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+
+  core-platform-background-processing:
+    <<: *core-platform-build
+    command:
+      - pnpm
+      - --filter
+      - "@logistics-decision-intelligence/core-platform"
+      - dev
+    environment:
+      <<: *core-platform-environment
+      PROCESS_ROLE: worker
+      VROOM_URL: http://vroom:3000
+      OSRM_URL: http://osrm:5000
+      OPTIMIZATION_WORKER_PREFETCH: "2"
+    depends_on:
+      core-platform-migrations:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      osrm:
+        condition: service_started
+      vroom:
+        condition: service_started
+
+  core-platform-smoke:
+    <<: *core-platform-build
+    working_dir: /workspace/apps/core-platform
+    command:
+      - sh
+      - -ec
+      - >-
+        pnpm --filter @logistics-decision-intelligence/background-processing build &&
+        pnpm build &&
+        INITIAL_ADMIN_PASSWORD="$${SMOKE_ADMIN_PASSWORD}" pnpm admin:provision --
+        --tenant-id "$${SMOKE_TENANT_ID}" --email smoke@example.test &&
+        node test/e2e/route-optimization-flow.smoke.ts
+    environment:
+      <<: *core-platform-api-environment
+      PROCESS_ROLE: api
+      HOST: 0.0.0.0
+      PORT: "3000"
+      GRPC_HOST: 0.0.0.0
+      GRPC_PORT: "50051"
+      CORE_API_URL: http://core-platform-api:3000
+      OSRM_URL: http://osrm:5000
+      VROOM_URL: http://vroom:3000
+      SMOKE_TENANT_ID: ${SMOKE_TENANT_ID}
+      SMOKE_ADMIN_PASSWORD: ${SMOKE_ADMIN_PASSWORD}
+
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: logistics_smoke
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d logistics_smoke"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 5s
+
+  rabbitmq:
+    image: rabbitmq:4.3.4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: logistics
+      RABBITMQ_DEFAULT_PASS: logistics
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+
+  osrm:
+    build:
+      context: .
+      dockerfile: osrm-smoke.Dockerfile
+
+  vroom:
+    image: ghcr.io/vroom-project/vroom-docker:v1.15.0
+    environment:
+      VROOM_ROUTER: osrm
+    volumes:
+      - ../development/vroom-conf/config.yml:/conf/config.yml:ro
+    depends_on:
+      osrm:
+        condition: service_started
+
+volumes:
+  postgres-data:
+  rabbitmq-data:

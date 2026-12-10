@@ -11,7 +11,7 @@ export interface OptimizationPersistenceRow {
   readonly id: string;
   readonly route_id: string;
   readonly status: string;
-  readonly input_version: number | null;
+  readonly input_version: string;
   readonly revision: string;
 }
 
@@ -22,7 +22,7 @@ export class OptimizationMapper {
       Optimization.reconstitute(OptimizationId.from(row.id), {
         routeId: RouteReference.from(row.route_id),
         status: row.status as OptimizationStatus,
-        inputVersion: row.input_version ?? undefined,
+        inputVersion: row.input_version,
       }),
     );
   }
@@ -36,7 +36,7 @@ export class OptimizationMapper {
       id: optimization.id.value,
       routeId: optimization.routeId.value,
       status: optimization.status,
-      inputVersion: optimization.inputVersion ?? null,
+      inputVersion: optimization.inputVersion,
     };
   }
 }

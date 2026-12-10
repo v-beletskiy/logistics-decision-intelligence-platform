@@ -1,6 +1,7 @@
 /* @name FindRouteAnalysisContextByRouteId */
 SELECT
   r.id AS route_id,
+  r.status AS route_status,
   r.revision AS route_revision,
   s.id AS route_stop_id,
   s.shipment_id,

@@ -12,11 +12,11 @@ import { InMemoryDomainEventBus } from "./in-memory-domain-event-bus.js";
   providers: [
     {
       provide: DomainEventBus,
-      useExisting: InMemoryDomainEventBus,
+      useClass: InMemoryDomainEventBus,
     },
     {
       provide: InternalApplicationEventBus,
-      useExisting: InMemoryApplicationEventBus,
+      useClass: InMemoryApplicationEventBus,
     },
   ],
   exports: [DomainEventBus, InternalApplicationEventBus],

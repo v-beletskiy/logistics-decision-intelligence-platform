@@ -23,7 +23,7 @@ const routeId = "22222222-2222-4222-8222-222222222222";
 function snapshot(stopCount: number): RoutePlanningSnapshot {
   return {
     routeId,
-    routeVersion: 7,
+    inputVersion: "snapshot-7",
     orderedStops: Array.from({ length: stopCount }, (_, index) => ({
       routeStopId: `00000000-0000-4000-8000-00000000000${index + 1}`,
       shipmentId: `${index + 1}`,
@@ -53,7 +53,7 @@ test("adapts an ordered Route snapshot to an optimization-specific input", async
     input.stops.map((stop) => stop.shipmentId),
     ["2"],
   );
-  assert.equal(input.routeVersion, 7);
+  assert.equal(input.inputVersion, "snapshot-7");
 });
 
 test("rejects a Route snapshot without the required optimization anchor", async () => {

@@ -18,10 +18,9 @@ import { OptimizationPersistenceModule } from "../infra/persistence/optimization
   providers: [
     ExecuteOptimizationHandler,
     {
-      provide: OptimizationCostModel,
-      useValue: OptimizationCostModel.create(),
+      provide: RouteOptimizationEvaluator,
+      useFactory: () => new RouteOptimizationEvaluator(OptimizationCostModel.create()),
     },
-    RouteOptimizationEvaluator,
   ],
   exports: [ExecuteOptimizationHandler],
 })

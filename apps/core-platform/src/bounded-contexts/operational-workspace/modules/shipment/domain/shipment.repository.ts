@@ -15,6 +15,10 @@ export abstract class ShipmentRepository {
     tenantId: string,
     ids: readonly ShipmentId[],
   ): Promise<readonly Shipment[]>;
+  abstract lockByIdsForShare(
+    tenantId: string,
+    ids: readonly ShipmentId[],
+  ): Promise<number>;
   abstract add(tenantId: string, shipment: Shipment): Promise<void>;
   abstract save(
     tenantId: string,

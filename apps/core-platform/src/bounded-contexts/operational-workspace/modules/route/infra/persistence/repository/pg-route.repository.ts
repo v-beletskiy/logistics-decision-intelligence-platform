@@ -2,8 +2,9 @@ import { Injectable } from "@nestjs/common";
 
 import { PgDatabase } from "../../../../../../../shared/infra/persistence/pg-database.js";
 import { execRevisionedPgUpdate } from "../../../../../../../shared/infra/persistence/pg-repository-write.js";
+import type { ShipmentId } from "../../../../shipment/domain/shipment-id.js";
 import { Route } from "../../../domain/route.aggregate.js";
-import { RouteId } from "../../../domain/route-id.js";
+import type { RouteId } from "../../../domain/route-id.js";
 import {
   RouteRepository,
   type LoadedRoute,
@@ -11,6 +12,7 @@ import {
 import { RouteMapper } from "./mappers/route.mapper.js";
 import { findRouteByIdForUpdate } from "./queries/route.find-by-id-for-update.queries.js";
 import { findRouteById } from "./queries/route.find-by-id.queries.js";
+import { findPlannedRoutesByShipmentIdForUpdate } from "./queries/route.find-planned-by-shipment-id-for-update.queries.js";
 import { insertRoute } from "./queries/route.insert.queries.js";
 import { updateRoute } from "./queries/route.update.queries.js";
 
@@ -41,6 +43,20 @@ export class PgRouteRepository extends RouteRepository {
     return row
       ? { aggregate: RouteMapper.toDomain(row), expectedRevision: row.revision }
       : null;
+  }
+
+  async findPlannedByShipmentIdForUpdate(
+    tenantId: string,
+    shipmentId: ShipmentId,
+  ): Promise<readonly LoadedRoute[]> {
+    const rows = await this.database.exec(findPlannedRoutesByShipmentIdForUpdate, {
+      tenantId,
+      shipmentId: shipmentId.value,
+    });
+    return rows.map((row) => ({
+      aggregate: RouteMapper.toDomain(row),
+      expectedRevision: row.revision,
+    }));
   }
 
   async add(tenantId: string, route: Route): Promise<void> {

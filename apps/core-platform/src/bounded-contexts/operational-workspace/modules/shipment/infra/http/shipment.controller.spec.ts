@@ -15,11 +15,21 @@ import { IdentityType } from "../../../../../../shared/modules/access-control/ap
 import { Role } from "../../../../../../shared/modules/access-control/domain/role.js";
 import { DomainEventBus } from "../../../../../../shared/app/messaging/domain-event-bus.js";
 import {
+  InternalApplicationEventBus,
+  type InternalApplicationEvent,
+} from "../../../../../../shared/app/messaging/internal-application-event-bus.js";
+import {
   APP_CONFIG,
   type AppConfig,
 } from "../../../../../../shared/infra/config/app-config.js";
 import { HttpExceptionFilter } from "../../../../../../shared/infra/http/http-exception.filter.js";
 import { TrxManager } from "../../../../../../shared/app/trx/trx-manager.js";
+import { routeInputChangedAppEvent } from "../../../../public-api/events/route-input-changed.application-event.js";
+import { Route } from "../../../route/domain/route.aggregate.js";
+import {
+  RouteRepository,
+  type LoadedRoute,
+} from "../../../route/domain/route.repository.js";
 import { CancelShipmentHandler } from "../../app/commands/cancel-shipment/cancel-shipment.handler.js";
 import { CompleteDeliveryHandler } from "../../app/commands/complete-delivery/complete-delivery.handler.js";
 import { CompletePickupHandler } from "../../app/commands/complete-pickup/complete-pickup.handler.js";
@@ -85,6 +95,38 @@ class DiscardingDomainEventBus extends DomainEventBus {
   async publish(): Promise<void> {}
 }
 
+class RecordingApplicationEventBus extends InternalApplicationEventBus {
+  readonly events: InternalApplicationEvent[] = [];
+
+  async publish(event: InternalApplicationEvent): Promise<void> {
+    this.events.push(event);
+  }
+}
+
+const plannedRoutes = [
+  Route.create({ plannedStopCount: 2 }),
+  Route.create({ plannedStopCount: 4 }),
+];
+
+class RecordingRouteRepository implements Pick<
+  RouteRepository,
+  "findPlannedByShipmentIdForUpdate"
+> {
+  readonly lookups: { tenant: string; shipmentId: string }[] = [];
+  routes: readonly LoadedRoute[] = plannedRoutes.map((aggregate) => ({
+    aggregate,
+    expectedRevision: "1",
+  }));
+
+  async findPlannedByShipmentIdForUpdate(
+    tenant: string,
+    shipmentId: ShipmentId,
+  ): Promise<readonly LoadedRoute[]> {
+    this.lookups.push({ tenant, shipmentId: shipmentId.value });
+    return this.routes;
+  }
+}
+
 class InMemoryShipmentRepository extends ShipmentRepository {
   private readonly records = new Map<
     string,
@@ -113,6 +155,10 @@ class InMemoryShipmentRepository extends ShipmentRepository {
       if (record !== undefined) shipments.push(record.aggregate);
     }
     return Promise.resolve(shipments);
+  }
+
+  lockByIdsForShare(): Promise<number> {
+    throw new Error("Not used by this test.");
   }
 
   add(tenant: string, shipment: Shipment): Promise<void> {
@@ -145,6 +191,11 @@ class InMemoryShipmentRepository extends ShipmentRepository {
     { provide: ShipmentRepository, useClass: InMemoryShipmentRepository },
     { provide: TrxManager, useClass: InMemoryTrxManager },
     { provide: DomainEventBus, useClass: DiscardingDomainEventBus },
+    {
+      provide: InternalApplicationEventBus,
+      useClass: RecordingApplicationEventBus,
+    },
+    { provide: RouteRepository, useClass: RecordingRouteRepository },
   ],
 })
 class ShipmentHttpTestModule {}
@@ -290,6 +341,54 @@ test("Shipment HTTP slice authenticates, validates, authorizes and executes ever
     assert.equal(updated.statusCode, 204);
     assert.equal(updated.body, "");
 
+    const routeRepository = app.get<RecordingRouteRepository>(RouteRepository);
+    const applicationEvents = app.get<RecordingApplicationEventBus>(
+      InternalApplicationEventBus,
+    );
+    assert.deepEqual(routeRepository.lookups, []);
+    assert.deepEqual(applicationEvents.events, []);
+
+    const movedPickup = createShipmentDetails();
+    movedPickup.pickup.location.latitude += 0.01;
+    const otherTenantUpdate = await app.inject({
+      method: "PUT",
+      url: `/api/v1/shipments/${shipmentId}`,
+      headers: { authorization: `Bearer ${otherTenantToken}` },
+      payload: movedPickup,
+    });
+    assert.equal(otherTenantUpdate.statusCode, 404);
+    assert.deepEqual(routeRepository.lookups, []);
+    const changedWindow = structuredClone(movedPickup);
+    changedWindow.delivery.timeWindow.end = "2026-08-10T17:00:00.000Z";
+    const correctedStreet = structuredClone(changedWindow);
+    correctedStreet.delivery.address.street += " Avenue";
+
+    for (const payload of [
+      movedPickup,
+      changedWindow,
+      correctedStreet,
+      correctedStreet,
+    ]) {
+      const response = await app.inject({
+        method: "PUT",
+        url: `/api/v1/shipments/${shipmentId}`,
+        headers: authorization,
+        payload,
+      });
+      assert.equal(response.statusCode, 204);
+    }
+    assert.deepEqual(routeRepository.lookups, [
+      { tenant: tenantId, shipmentId },
+      { tenant: tenantId, shipmentId },
+    ]);
+    const expectedEvents = plannedRoutes.map(({ id }) =>
+      routeInputChangedAppEvent({ tenantId, routeId: id.value }),
+    );
+    assert.deepEqual(applicationEvents.events, [
+      ...expectedEvents,
+      ...expectedEvents,
+    ]);
+
     const pickupCompleted = await app.inject({
       method: "PUT",
       url: `/api/v1/shipments/${shipmentId}/pickup`,
@@ -334,6 +433,19 @@ test("Shipment HTTP slice authenticates, validates, authorizes and executes ever
     });
     assert.equal(secondCreated.statusCode, 201);
     const secondShipmentId = secondCreated.json().id as string;
+    routeRepository.routes = [];
+    const unplannedUpdate = await app.inject({
+      method: "PUT",
+      url: `/api/v1/shipments/${secondShipmentId}`,
+      headers: authorization,
+      payload: movedPickup,
+    });
+    assert.equal(unplannedUpdate.statusCode, 204);
+    assert.deepEqual(routeRepository.lookups.at(-1), {
+      tenant: tenantId,
+      shipmentId: secondShipmentId,
+    });
+    assert.equal(applicationEvents.events.length, 2 * expectedEvents.length);
 
     const deliveryBeforePickup = await app.inject({
       method: "PUT",

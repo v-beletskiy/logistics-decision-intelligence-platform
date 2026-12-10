@@ -3,7 +3,7 @@ import {
   type OptimizationTriggerInput,
 } from "./optimization-trigger.policy.js";
 
-/** Re-optimizes when no prior input exists (creation) or the input version advanced. */
+/** Re-optimizes when no prior input exists (creation) or the input version changed. */
 export class RouteOptimizationTriggerPolicy extends OptimizationTriggerPolicy {
   shouldReoptimize(input: OptimizationTriggerInput): boolean {
     if (input.previousInputVersion === undefined) {

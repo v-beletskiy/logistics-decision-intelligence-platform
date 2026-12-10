@@ -1,8 +1,10 @@
 import type { GeoCoordinateProps } from "../../../../../../../shared/domain/value-objects/location/geo-coordinate.js";
+import type { RouteStatus } from "../../../domain/route.aggregate.js";
 import type { RouteStopOperationType } from "../../../domain/route-stop.aggregate.js";
 
 export interface RouteAnalysisContextResult {
   readonly routeId: string;
+  readonly routeStatus: RouteStatus;
   readonly routeVersion: number;
   readonly stops: readonly RouteAnalysisStopResult[];
 }

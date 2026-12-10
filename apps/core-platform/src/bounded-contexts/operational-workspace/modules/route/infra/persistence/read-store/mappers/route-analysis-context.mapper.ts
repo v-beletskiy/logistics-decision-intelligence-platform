@@ -2,6 +2,7 @@ import type {
   RouteAnalysisContextResult,
   RouteAnalysisStopResult,
 } from "../../../../app/queries/get-route-analysis-context/get-route-analysis-context.result.js";
+import type { RouteStatus } from "../../../../domain/route.aggregate.js";
 import { RouteStopOperationType } from "../../../../domain/route-stop.aggregate.js";
 import { hydratePersistenceData } from "../../../../../../../../shared/infra/persistence/persistence-hydration.js";
 import type { IFindRouteAnalysisContextByRouteIdResult } from "../queries/route-analysis-context.find-by-route-id.queries.js";
@@ -16,6 +17,7 @@ export class RouteAnalysisContextMapper {
 
     return hydratePersistenceData("Route analysis context", () => ({
       routeId: route.route_id,
+      routeStatus: route.route_status as RouteStatus,
       routeVersion: Number(route.route_revision),
       stops: rows.flatMap(RouteAnalysisContextMapper.toStop),
     }));

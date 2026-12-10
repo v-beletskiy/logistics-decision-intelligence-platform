@@ -12,6 +12,6 @@ VALUES (
   :id!,
   :routeId!,
   :status!,
-  :inputVersion,
+  :inputVersion!,
   1
 );

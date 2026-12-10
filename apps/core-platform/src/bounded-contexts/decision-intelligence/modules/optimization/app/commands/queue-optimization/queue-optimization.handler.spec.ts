@@ -54,11 +54,15 @@ class RecordingIntegrationEventPublisher extends IntegrationEventPublisher {
 }
 
 class StubRouteOptimizationInputQuery extends RouteOptimizationInputQuery {
-  constructor(private readonly input: RouteOptimizationInput) {
+  constructor(
+    private readonly input: RouteOptimizationInput,
+    private readonly onRead = () => {},
+  ) {
     super();
   }
 
   async get(): Promise<RouteOptimizationInput> {
+    this.onRead();
     return this.input;
   }
 }
@@ -101,12 +105,12 @@ class StubOptimizationRepository extends OptimizationRepository {
   }
 }
 
-function routeInput(routeVersion: number): RouteOptimizationInput {
+function routeInput(inputVersion: string): RouteOptimizationInput {
   const plannedArrivalAt = new Date("2026-01-01T10:00:00.000Z");
   const plannedDepartureAt = new Date("2026-01-01T10:05:00.000Z");
   return {
     routeId,
-    routeVersion,
+    inputVersion,
     fixedOrigin: {
       routeStopId: "33333333-3333-4333-8333-333333333334",
       shipmentId: "33333333-3333-4333-8333-333333333333",
@@ -121,7 +125,7 @@ function routeInput(routeVersion: number): RouteOptimizationInput {
   };
 }
 
-function loadedOptimization(inputVersion: number): LoadedOptimization {
+function loadedOptimization(inputVersion: string): LoadedOptimization {
   const aggregate = Optimization.reconstitute(OptimizationId.generate(), {
     routeId: RouteReference.from(routeId),
     status: OptimizationStatus.Queued,
@@ -138,7 +142,7 @@ function context(): UseCaseContext {
 }
 
 test("replaces an older active optimization under a route lock", async () => {
-  const active = loadedOptimization(1);
+  const active = loadedOptimization("snapshot-1");
   const repository = new StubOptimizationRepository([active]);
   const integrationEvents = new RecordingIntegrationEventPublisher();
   const domainEvents = new RecordingDomainEventBus();
@@ -146,7 +150,9 @@ test("replaces an older active optimization under a route lock", async () => {
     repository,
     integrationEvents,
     new RouteOptimizationTriggerPolicy(),
-    new StubRouteOptimizationInputQuery(routeInput(2)),
+    new StubRouteOptimizationInputQuery(routeInput("snapshot-2"), () => {
+      assert.equal(repository.findCalls, 1);
+    }),
     new ImmediateTrxManager(),
     domainEvents,
   );
@@ -159,20 +165,20 @@ test("replaces an older active optimization under a route lock", async () => {
   assert.equal(active.aggregate.status, OptimizationStatus.Cancelled);
   assert.equal(repository.saved.length, 1);
   assert.equal(repository.added.length, 1);
-  assert.equal(repository.added[0]?.inputVersion, 2);
+  assert.equal(repository.added[0]?.inputVersion, "snapshot-2");
   assert.equal(integrationEvents.events.length, 1);
   assert.equal(domainEvents.events.length, 2);
 });
 
 test("does not replace an active optimization for the same input version", async () => {
-  const active = loadedOptimization(2);
+  const active = loadedOptimization("snapshot-2");
   const repository = new StubOptimizationRepository([active]);
   const integrationEvents = new RecordingIntegrationEventPublisher();
   const handler = new QueueOptimizationHandler(
     repository,
     integrationEvents,
     new RouteOptimizationTriggerPolicy(),
-    new StubRouteOptimizationInputQuery(routeInput(2)),
+    new StubRouteOptimizationInputQuery(routeInput("snapshot-2")),
     new ImmediateTrxManager(),
     new RecordingDomainEventBus(),
   );

@@ -38,7 +38,7 @@ import {
   AssignmentRepository,
   type LoadedAssignment,
 } from "../../domain/assignment.repository.js";
-import { AssignmentPlanningPolicy } from "../../../../domain/assignment-planning.policy.js";
+import { AssignmentPlanningPolicy } from "../../domain/assignment-planning.policy.js";
 import { Driver } from "../../../driver/domain/driver.aggregate.js";
 import { DriverId } from "../../../driver/domain/driver-id.js";
 import {
@@ -136,6 +136,10 @@ class InMemoryRouteRepository extends RouteRepository {
 
   findByIdForUpdate(tenant: string, id: RouteId): Promise<LoadedRoute | null> {
     return this.findById(tenant, id);
+  }
+
+  findPlannedByShipmentIdForUpdate(): Promise<readonly LoadedRoute[]> {
+    throw new Error("Not used by this test.");
   }
 
   add(tenant: string, route: Route): Promise<void> {
@@ -282,6 +286,10 @@ class InMemoryShipmentRepository extends ShipmentRepository {
       if (shipment !== undefined) found.push(shipment);
     }
     return Promise.resolve(found);
+  }
+
+  lockByIdsForShare(): Promise<number> {
+    throw new Error("Not used by this test.");
   }
 
   add(tenant: string, shipment: Shipment): Promise<void> {

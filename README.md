@@ -59,8 +59,9 @@ Start the local stack:
 pnpm docker:up
 ```
 
-On a fresh checkout, and after changing a Protobuf contract, generate the gRPC
-TypeScript sources:
+Core Platform's generated TypeScript gRPC bindings are versioned with the
+Protobuf contracts. After changing a contract, regenerate the bindings from the
+repository root and commit both changes:
 
 ```bash
 pnpm grpc:generate
@@ -137,6 +138,25 @@ pnpm docker:db:codegen
 `docker:db:codegen` runs pgTyped in a temporary Core Platform container and
 writes the generated `*.queries.ts` files to your local checkout. Review and
 commit both the source `.sql` and generated `.queries.ts` files.
+
+### Core optimization smoke test
+
+With Docker running, run this from the repository root:
+
+```bash
+pnpm smoke:core
+```
+
+The host command launches a Node runner that starts a temporary Docker Compose
+project and tears it down after the test. Compose runs database migrations and
+starts the Core API, worker, PostgreSQL, RabbitMQ, OSRM, and VROOM. A one-shot
+container provisions the test admin and runs the TypeScript smoke script, which
+calls the API over the Compose network.
+
+The OSRM image builds its graph from a pinned
+[Monaco road dataset](https://download.geofabrik.de/europe/monaco/). The first
+build needs internet access to download the map, dependencies, and container
+images.
 
 ## Production
 

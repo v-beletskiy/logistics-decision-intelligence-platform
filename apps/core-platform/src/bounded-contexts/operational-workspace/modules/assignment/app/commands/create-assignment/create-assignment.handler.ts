@@ -8,6 +8,7 @@ import { DomainEventBus } from "../../../../../../../shared/app/messaging/domain
 import { TrxManager } from "../../../../../../../shared/app/trx/trx-manager.js";
 import { Assignment } from "../../../domain/assignment.aggregate.js";
 import { AssignmentRepository } from "../../../domain/assignment.repository.js";
+import { AssignmentPlanningPolicy } from "../../../domain/assignment-planning.policy.js";
 import { AssignmentShipment } from "../../../domain/assignment-shipment.entity.js";
 import { DriverId } from "../../../../driver/domain/driver-id.js";
 import { DriverRepository } from "../../../../driver/domain/driver.repository.js";
@@ -18,7 +19,6 @@ import { ShipmentId } from "../../../../shipment/domain/shipment-id.js";
 import { ShipmentRepository } from "../../../../shipment/domain/shipment.repository.js";
 import { VehicleId } from "../../../../vehicle/domain/vehicle-id.js";
 import { VehicleRepository } from "../../../../vehicle/domain/vehicle.repository.js";
-import { AssignmentPlanningPolicy } from "../../../../../domain/assignment-planning.policy.js";
 import { CreateAssignmentCommand } from "./create-assignment.command.js";
 
 @Injectable()

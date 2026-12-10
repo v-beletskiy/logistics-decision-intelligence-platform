@@ -15,7 +15,7 @@ const tenantId = "00000000-0000-4000-8000-000000000010";
 function createOptimization(): Optimization {
   return Optimization.queue({
     routeId: RouteReference.from("00000000-0000-4000-8000-000000000011"),
-    inputVersion: 1,
+    inputVersion: "snapshot-1",
   });
 }
 

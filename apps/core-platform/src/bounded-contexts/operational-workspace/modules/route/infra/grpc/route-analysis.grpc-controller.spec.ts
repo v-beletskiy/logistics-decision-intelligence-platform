@@ -9,12 +9,14 @@ import type {
 import { GrpcServiceRegistry } from "../../../../../../shared/infra/grpc/grpc-service-registry.js";
 import type { GetRouteAnalysisContextHandler } from "../../app/queries/get-route-analysis-context/get-route-analysis-context.handler.js";
 import type { RouteAnalysisContextResult } from "../../app/queries/get-route-analysis-context/get-route-analysis-context.result.js";
+import { RouteStatus } from "../../domain/route.aggregate.js";
 import { RouteStopOperationType } from "../../domain/route-stop.aggregate.js";
 import { RouteAnalysisGrpcController } from "./route-analysis.grpc-controller.js";
 
 const context: RouteAnalysisContextResult = {
   routeId: "00000000-0000-4000-8000-000000000001",
   routeVersion: 3,
+  routeStatus: RouteStatus.Planned,
   stops: [
     {
       routeStopId: "00000000-0000-4000-8000-000000000003",

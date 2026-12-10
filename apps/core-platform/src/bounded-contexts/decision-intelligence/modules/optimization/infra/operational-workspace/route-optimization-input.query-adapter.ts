@@ -44,7 +44,7 @@ export class RouteOptimizationInputQueryAdapter implements RouteOptimizationInpu
     }
     return {
       routeId: snapshot.routeId,
-      routeVersion: snapshot.routeVersion,
+      inputVersion: snapshot.inputVersion,
       fixedOrigin,
       stops,
     };

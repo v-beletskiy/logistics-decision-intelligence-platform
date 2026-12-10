@@ -20,7 +20,7 @@ import { Recommendation } from "../../../../recommendation/domain/recommendation
 import { RecommendationId } from "../../../../recommendation/domain/recommendation-id.js";
 import { RecommendationRepository } from "../../../../recommendation/domain/recommendation.repository.js";
 import type { CostMatrix } from "../../../domain/cost-matrix.js";
-import { Optimization } from "../../../domain/optimization.aggregate.js";
+import { Optimization, OptimizationStatus } from "../../../domain/optimization.aggregate.js";
 import { OptimizationStopOperationType } from "../../../domain/optimization-stop.js";
 import { OptimizationCostModel } from "../../../domain/optimization-cost-model.js";
 import {
@@ -61,7 +61,10 @@ class RecordingIntegrationEventPublisher extends IntegrationEventPublisher {
 }
 
 class StubOptimizationRepository extends OptimizationRepository {
-  constructor(private readonly loaded: LoadedOptimization) {
+  constructor(
+    private readonly loaded: LoadedOptimization,
+    private readonly active: LoadedOptimization | null = loaded,
+  ) {
     super();
   }
 
@@ -73,8 +76,8 @@ class StubOptimizationRepository extends OptimizationRepository {
     return "2";
   }
 
-  async findActiveByRouteIdForUpdate(): Promise<null> {
-    throw new Error("Not used by this test.");
+  async findActiveByRouteIdForUpdate(): Promise<LoadedOptimization | null> {
+    return this.active;
   }
 
   async add(): Promise<void> {
@@ -122,7 +125,12 @@ class RecordingRecommendationRepository extends RecommendationRepository {
 }
 
 class StubRouteOptimizationInputQuery extends RouteOptimizationInputQuery {
-  constructor(private readonly routeVersion = 1) {
+  private reads = 0;
+
+  constructor(
+    private readonly inputVersion = "snapshot-1",
+    private readonly latestInputVersion = inputVersion,
+  ) {
     super();
   }
 
@@ -131,7 +139,7 @@ class StubRouteOptimizationInputQuery extends RouteOptimizationInputQuery {
     const plannedDepartureAt = new Date("2026-01-01T10:05:00.000Z");
     return {
       routeId,
-      routeVersion: this.routeVersion,
+      inputVersion: this.reads++ === 0 ? this.inputVersion : this.latestInputVersion,
       fixedOrigin: {
         routeStopId: "33333333-3333-4333-8333-333333333334",
         shipmentId: "33333333-3333-4333-8333-333333333333",
@@ -221,7 +229,7 @@ class StubRouteOptimizer extends RouteOptimizer {
 test("persists an analysis request in the outbox with its recommendation", async () => {
   const optimization = Optimization.queue({
     routeId: RouteReference.from(routeId),
-    inputVersion: 1,
+    inputVersion: "snapshot-1",
   });
   optimization.pullDomainEvents();
   const recommendationRepository = new RecordingRecommendationRepository();
@@ -247,6 +255,7 @@ test("persists an analysis request in the outbox with its recommendation", async
 
   const [recommendation] = recommendationRepository.saved;
   assert.ok(recommendation);
+  assert.equal(optimization.inputVersion, "snapshot-1");
   assert.equal(integrationEvents.batches, 1);
   assert.equal(integrationEvents.events.length, 1);
   const event = new IntegrationEventDecoder([
@@ -271,10 +280,36 @@ test("persists an analysis request in the outbox with its recommendation", async
   );
 });
 
+test("discards a calculation when the fingerprint changes during execution", async () => {
+  const optimization = Optimization.queue({
+    routeId: RouteReference.from(routeId),
+    inputVersion: "snapshot-1",
+  });
+  const recommendationRepository = new RecordingRecommendationRepository();
+  const integrationEvents = new RecordingIntegrationEventPublisher();
+  const handler = new ExecuteOptimizationHandler(
+    new StubOptimizationRepository({ aggregate: optimization, expectedRevision: "1" }),
+    recommendationRepository,
+    new StubCostMatrixProvider(),
+    new StubRouteOptimizer(),
+    new RouteOptimizationEvaluator(OptimizationCostModel.create()),
+    new StubRouteOptimizationInputQuery("snapshot-1", "snapshot-2"),
+    integrationEvents,
+    new ImmediateTrxManager(),
+    new RecordingDomainEventBus(),
+  );
+
+  await handler.exec(new ExecuteOptimizationCommand(tenantId, optimization.id.value));
+
+  assert.equal(optimization.status, OptimizationStatus.Cancelled);
+  assert.deepEqual(recommendationRepository.saved, []);
+  assert.deepEqual(integrationEvents.events, []);
+});
+
 test("completes without publishing a recommendation when the route does not improve", async () => {
   const optimization = Optimization.queue({
     routeId: RouteReference.from(routeId),
-    inputVersion: 1,
+    inputVersion: "snapshot-1",
   });
   optimization.pullDomainEvents();
   const recommendationRepository = new RecordingRecommendationRepository();
@@ -302,10 +337,10 @@ test("completes without publishing a recommendation when the route does not impr
   assert.equal(integrationEvents.events.length, 0);
 });
 
-test("cancels a stale optimization before invoking external providers", async () => {
+test("cancels an optimization with stale inputs before invoking external providers", async () => {
   const optimization = Optimization.queue({
     routeId: RouteReference.from(routeId),
-    inputVersion: 1,
+    inputVersion: "snapshot-1",
   });
   optimization.pullDomainEvents();
   const recommendationRepository = new RecordingRecommendationRepository();
@@ -320,7 +355,7 @@ test("cancels a stale optimization before invoking external providers", async ()
     matrixProvider,
     new StubRouteOptimizer(),
     new RouteOptimizationEvaluator(OptimizationCostModel.create()),
-    new StubRouteOptimizationInputQuery(2),
+    new StubRouteOptimizationInputQuery("snapshot-2"),
     integrationEvents,
     new ImmediateTrxManager(),
     new RecordingDomainEventBus(),
@@ -334,4 +369,34 @@ test("cancels a stale optimization before invoking external providers", async ()
   assert.deepEqual(recommendationRepository.saved, []);
   assert.equal(integrationEvents.events.length, 0);
   assert.equal(optimization.status, "CANCELLED");
+});
+
+test("discards a calculation when another optimization is active at commit time", async () => {
+  const route = RouteReference.from(routeId);
+  const original = Optimization.queue({ routeId: route, inputVersion: "snapshot-1" });
+  const replacement = Optimization.queue({ routeId: route, inputVersion: "snapshot-2" });
+  const recommendationRepository = new RecordingRecommendationRepository();
+  const integrationEvents = new RecordingIntegrationEventPublisher();
+  const matrixProvider = new StubCostMatrixProvider();
+  const handler = new ExecuteOptimizationHandler(
+    new StubOptimizationRepository(
+      { aggregate: original, expectedRevision: "1" },
+      { aggregate: replacement, expectedRevision: "1" },
+    ),
+    recommendationRepository,
+    matrixProvider,
+    new StubRouteOptimizer(),
+    new RouteOptimizationEvaluator(OptimizationCostModel.create()),
+    new StubRouteOptimizationInputQuery(),
+    integrationEvents,
+    new ImmediateTrxManager(),
+    new RecordingDomainEventBus(),
+  );
+
+  await handler.exec(new ExecuteOptimizationCommand(tenantId, original.id.value));
+
+  assert.equal(matrixProvider.calls, 1);
+  assert.deepEqual(recommendationRepository.saved, []);
+  assert.deepEqual(integrationEvents.events, []);
+  assert.equal(replacement.status, OptimizationStatus.Queued);
 });

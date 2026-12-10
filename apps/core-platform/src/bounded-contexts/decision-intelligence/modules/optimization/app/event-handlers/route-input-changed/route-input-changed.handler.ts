@@ -16,7 +16,7 @@ export class RouteInputChangedHandler {
     private readonly queueOptimizationHandler: QueueOptimizationHandler,
   ) {}
 
-  @OnEvent(routeInputChanged.type)
+  @OnEvent(routeInputChanged.type, { suppressErrors: false })
   async exec(event: RouteInputChangedApplicationEvent): Promise<void> {
     await this.queueOptimizationHandler.exec({
       context: UseCaseContext.fromIdentity({

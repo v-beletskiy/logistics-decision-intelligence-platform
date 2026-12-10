@@ -19,7 +19,7 @@ export interface RoutePlanningStopSnapshot {
 /** Read-only Route planning data published for in-process context integrations. */
 export interface RoutePlanningSnapshot {
   readonly routeId: string;
-  readonly routeVersion: number;
+  readonly inputVersion: string;
   readonly orderedStops: readonly RoutePlanningStopSnapshot[];
 }
 

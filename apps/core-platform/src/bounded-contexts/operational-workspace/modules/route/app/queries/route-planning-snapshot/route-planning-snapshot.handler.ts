@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { createHash } from "node:crypto";
 
 import { AggregateNotFoundException } from "../../../../../../../shared/app/app.exceptions.js";
 import {
@@ -35,10 +36,29 @@ export class RoutePlanningSnapshotHandler implements RoutePlanningSnapshotQuery 
       const context = await this.getRouteAnalysisContext.exec(
         new GetRouteAnalysisContextQuery(tenantId, routeId),
       );
+      const orderedStops = context.stops.map(toPlanningStopSnapshot);
+      const inputVersion = createHash("sha256")
+        .update(
+          JSON.stringify([
+            context.routeStatus,
+            orderedStops.map((stop) => [
+              stop.routeStopId,
+              stop.shipmentId,
+              stop.operationType,
+              stop.location.latitude,
+              stop.location.longitude,
+              stop.requestedTimeWindowStartAt.toISOString(),
+              stop.requestedTimeWindowEndAt.toISOString(),
+              stop.plannedArrivalAt.toISOString(),
+              stop.plannedDepartureAt.toISOString(),
+            ]),
+          ]),
+        )
+        .digest("hex");
       return {
         routeId: context.routeId,
-        routeVersion: context.routeVersion,
-        orderedStops: context.stops.map(toPlanningStopSnapshot),
+        inputVersion,
+        orderedStops,
       };
     } catch (error: unknown) {
       if (error instanceof AggregateNotFoundException) {

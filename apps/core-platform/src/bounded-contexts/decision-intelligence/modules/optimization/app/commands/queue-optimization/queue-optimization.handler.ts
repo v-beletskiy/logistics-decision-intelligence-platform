@@ -36,6 +36,11 @@ export class QueueOptimizationHandler extends CommandHandler {
     const routeId = RouteReference.from(command.routeId);
     await this.execUseCaseTrx(async () => {
       const eventsFrom: DomainEventsSource[] = [];
+      const active =
+        await this.optimizationRepository.findActiveByRouteIdForUpdate(
+          context.tenantId,
+          routeId,
+        );
       const routeInput = await this.routeInputQuery.get(
         context.tenantId,
         command.routeId,
@@ -44,14 +49,9 @@ export class QueueOptimizationHandler extends CommandHandler {
         throw new AggregateNotFoundException("Route");
       }
 
-      const active =
-        await this.optimizationRepository.findActiveByRouteIdForUpdate(
-          context.tenantId,
-          routeId,
-        );
       if (
         !this.optimizationTriggerPolicy.shouldReoptimize({
-          currentInputVersion: routeInput.routeVersion,
+          currentInputVersion: routeInput.inputVersion,
           previousInputVersion: active?.aggregate.inputVersion,
         })
       ) {
@@ -60,7 +60,7 @@ export class QueueOptimizationHandler extends CommandHandler {
 
       const optimization = Optimization.queue({
         routeId,
-        inputVersion: routeInput.routeVersion,
+        inputVersion: routeInput.inputVersion,
       });
       if (active) {
         active.aggregate.cancel();

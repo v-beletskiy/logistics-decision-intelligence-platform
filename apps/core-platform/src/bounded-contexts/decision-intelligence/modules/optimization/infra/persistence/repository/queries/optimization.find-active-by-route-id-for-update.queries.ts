@@ -10,7 +10,7 @@ export interface IFindActiveOptimizationByRouteIdForUpdateParams {
 /** 'FindActiveOptimizationByRouteIdForUpdate' return type */
 export interface IFindActiveOptimizationByRouteIdForUpdateResult {
   id: string;
-  input_version: number | null;
+  input_version: string;
   revision: string;
   route_id: string;
   status: string;
@@ -41,3 +41,5 @@ const findActiveOptimizationByRouteIdForUpdateIR: any = {"usedParamSet":{"tenant
  * ```
  */
 export const findActiveOptimizationByRouteIdForUpdate = new PreparedQuery<IFindActiveOptimizationByRouteIdForUpdateParams,IFindActiveOptimizationByRouteIdForUpdateResult>(findActiveOptimizationByRouteIdForUpdateIR);
+
+

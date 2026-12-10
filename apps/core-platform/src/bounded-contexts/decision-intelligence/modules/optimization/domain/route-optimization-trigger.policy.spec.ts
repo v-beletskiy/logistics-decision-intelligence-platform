@@ -5,15 +5,15 @@ import { RouteOptimizationTriggerPolicy } from "./route-optimization-trigger.pol
 
 test("optimizes when no previous optimization exists", () => {
   const policy = new RouteOptimizationTriggerPolicy();
-  assert.equal(policy.shouldReoptimize({ currentInputVersion: 1 }), true);
+  assert.equal(policy.shouldReoptimize({ currentInputVersion: "snapshot-1" }), true);
 });
 
-test("re-optimizes when the input version advanced", () => {
+test("re-optimizes when the input version changes", () => {
   const policy = new RouteOptimizationTriggerPolicy();
   assert.equal(
     policy.shouldReoptimize({
-      currentInputVersion: 4,
-      previousInputVersion: 3,
+      currentInputVersion: "snapshot-4",
+      previousInputVersion: "snapshot-3",
     }),
     true,
   );
@@ -23,8 +23,8 @@ test("skips when the input version is unchanged", () => {
   const policy = new RouteOptimizationTriggerPolicy();
   assert.equal(
     policy.shouldReoptimize({
-      currentInputVersion: 3,
-      previousInputVersion: 3,
+      currentInputVersion: "snapshot-3",
+      previousInputVersion: "snapshot-3",
     }),
     false,
   );

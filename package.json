@@ -12,6 +12,7 @@
     "docker:admin:provision": "docker compose --env-file apps/core-platform/.env -f infrastructure/development/docker-compose.yml run --rm --build -e INITIAL_ADMIN_PASSWORD core-platform-migrations pnpm --filter @logistics-decision-intelligence/core-platform admin:provision --",
     "docker:build:core-platform": "docker build --target production --tag logistics-decision-intelligence/core-platform:local --file apps/core-platform/Dockerfile .",
     "build": "turbo run build",
+    "smoke:core": "node scripts/run-core-platform-smoke.mjs",
     "c4:export": "likec4 export jpg --flat -o ./docs/architecture/c4/rendered-diagrams",
     "lint": "turbo run lint",
     "test": "turbo run test",

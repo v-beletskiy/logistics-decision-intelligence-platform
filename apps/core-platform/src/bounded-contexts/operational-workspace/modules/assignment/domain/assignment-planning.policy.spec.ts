@@ -7,31 +7,28 @@ import {
   VolumeUnit,
   Weight,
   WeightUnit,
-} from "../../../shared/domain/value-objects/measurement/index.js";
+} from "../../../../../shared/domain/value-objects/measurement/index.js";
 
-import {
-  Assignment,
-  AssignmentStatus,
-} from "../modules/assignment/domain/assignment.aggregate.js";
-import { AssignmentId } from "../modules/assignment/domain/assignment-id.js";
-import { AssignmentShipment } from "../modules/assignment/domain/assignment-shipment.entity.js";
+import { Assignment, AssignmentStatus } from "./assignment.aggregate.js";
+import { AssignmentId } from "./assignment-id.js";
+import { AssignmentShipment } from "./assignment-shipment.entity.js";
 import {
   Driver,
   DriverStatus,
-} from "../modules/driver/domain/driver.aggregate.js";
-import { DriverId } from "../modules/driver/domain/driver-id.js";
-import { Route } from "../modules/route/domain/route.aggregate.js";
-import { RouteId } from "../modules/route/domain/route-id.js";
-import { ShipmentId } from "../modules/shipment/domain/shipment-id.js";
+} from "../../driver/domain/driver.aggregate.js";
+import { DriverId } from "../../driver/domain/driver-id.js";
+import { Route } from "../../route/domain/route.aggregate.js";
+import { RouteId } from "../../route/domain/route-id.js";
+import { ShipmentId } from "../../shipment/domain/shipment-id.js";
 import {
   Compartment,
   CompartmentType,
   Vehicle,
   VehicleStatus,
   type CapacityProps,
-} from "../modules/vehicle/domain/vehicle.aggregate.js";
-import { CompartmentId } from "../modules/vehicle/domain/compartment-id.js";
-import { VehicleId } from "../modules/vehicle/domain/vehicle-id.js";
+} from "../../vehicle/domain/vehicle.aggregate.js";
+import { CompartmentId } from "../../vehicle/domain/compartment-id.js";
+import { VehicleId } from "../../vehicle/domain/vehicle-id.js";
 
 import {
   AssignmentPlanningPolicy,

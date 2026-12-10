@@ -7,7 +7,7 @@ import {
   DomainConflictException,
   DomainException,
 } from "../../../../../shared/domain/domain.exceptions.js";
-import { requirePositiveSafeInteger } from "../../../../../shared/domain/validation/primitives/number/require-positive-safe-integer.js";
+import { requireNonBlankString } from "../../../../../shared/domain/validation/primitives/string/require-non-blank-string.js";
 import type { OptimizationEvent } from "./optimization.events.js";
 import { OptimizationId } from "./optimization-id.js";
 
@@ -21,20 +21,20 @@ export enum OptimizationStatus {
 
 export interface QueueOptimizationParams {
   readonly routeId: RouteReference;
-  readonly inputVersion: number;
+  readonly inputVersion: string;
 }
 
 export interface OptimizationProps {
   readonly routeId: RouteReference;
   readonly status: OptimizationStatus;
-  readonly inputVersion?: number;
+  readonly inputVersion: string;
 }
 
 /** Executes an optimization process for a specific Route. */
 export class Optimization extends Aggregate<OptimizationId, OptimizationEvent> {
   private readonly _routeId: RouteReference;
   private _status: OptimizationStatus;
-  private _inputVersion?: number;
+  private _inputVersion: string;
 
   private constructor(id: OptimizationId, props: OptimizationProps) {
     super(id);
@@ -46,13 +46,10 @@ export class Optimization extends Aggregate<OptimizationId, OptimizationEvent> {
     }
     this._routeId = props.routeId;
     this._status = props.status;
-    this._inputVersion =
-      props.inputVersion === undefined
-        ? undefined
-        : requirePositiveSafeInteger(
-            props.inputVersion,
-            "Optimization input version",
-          );
+    this._inputVersion = requireNonBlankString(
+      props.inputVersion,
+      "Optimization input version",
+    );
   }
 
   get routeId(): RouteReference {
@@ -63,7 +60,7 @@ export class Optimization extends Aggregate<OptimizationId, OptimizationEvent> {
     return this._status;
   }
 
-  get inputVersion(): number | undefined {
+  get inputVersion(): string {
     return this._inputVersion;
   }
 
@@ -91,14 +88,14 @@ export class Optimization extends Aggregate<OptimizationId, OptimizationEvent> {
     return new Optimization(id, props);
   }
 
-  start(inputVersion: number): void {
+  start(inputVersion: string): void {
     if (this._status !== OptimizationStatus.Queued) {
       throw new DomainConflictException(
         "Only a queued optimization can be started.",
         OPTIMIZATION_ERROR_CODES.onlyAQueuedOptimizationCanBeStarted,
       );
     }
-    this._inputVersion = requirePositiveSafeInteger(
+    this._inputVersion = requireNonBlankString(
       inputVersion,
       "Optimization input version",
     );

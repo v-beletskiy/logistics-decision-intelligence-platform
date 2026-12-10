@@ -8,9 +8,9 @@ import { DomainEventBus } from "../../../../../../../shared/app/messaging/domain
 import { TrxManager } from "../../../../../../../shared/app/trx/trx-manager.js";
 import { AssignmentId } from "../../../domain/assignment-id.js";
 import { AssignmentRepository } from "../../../domain/assignment.repository.js";
+import { AssignmentPlanningPolicy } from "../../../domain/assignment-planning.policy.js";
 import { DriverId } from "../../../../driver/domain/driver-id.js";
 import { DriverRepository } from "../../../../driver/domain/driver.repository.js";
-import { AssignmentPlanningPolicy } from "../../../../../domain/assignment-planning.policy.js";
 import { ReassignDriverCommand } from "./reassign-driver.command.js";
 
 @Injectable()

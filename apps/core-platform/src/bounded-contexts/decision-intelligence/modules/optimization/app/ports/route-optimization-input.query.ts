@@ -2,7 +2,7 @@ import type { OptimizationStop } from "../../domain/optimization-stop.js";
 
 export interface RouteOptimizationInput {
   readonly routeId: string;
-  readonly routeVersion: number;
+  readonly inputVersion: string;
   readonly fixedOrigin: OptimizationStop;
   readonly stops: readonly OptimizationStop[];
 }

@@ -29,5 +29,6 @@ and stop state cannot diverge.
 ## Public Planning Snapshot
 
 Operational Workspace implements its public `RoutePlanningSnapshotQuery` by
-mapping the internal Route read model to `routeVersion` and `orderedStops`. The
+mapping the internal Route read model to `orderedStops` and an opaque
+`inputVersion` fingerprint derived from the planning inputs. The
 contract does not contain optimization-specific concepts.

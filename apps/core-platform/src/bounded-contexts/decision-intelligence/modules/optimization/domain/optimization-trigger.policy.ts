@@ -6,6 +6,6 @@ export abstract class OptimizationTriggerPolicy {
 }
 
 export interface OptimizationTriggerInput {
-  readonly currentInputVersion?: number;
-  readonly previousInputVersion?: number;
+  readonly currentInputVersion?: string;
+  readonly previousInputVersion?: string;
 }

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { RouteStatus } from "../../../domain/route.aggregate.js";
+
 import type { PgDatabase } from "../../../../../../../shared/infra/persistence/pg-database.js";
 import { findRouteAnalysisContextByRouteId } from "./queries/route-analysis-context.find-by-route-id.queries.js";
 import { PgRouteReadStore } from "./pg-route.read-store.js";
@@ -29,6 +31,7 @@ test("loads a Route analysis snapshot with one projection query", async () => {
     {
       route_id: routeId,
       route_revision: "4",
+      route_status: "PLANNED",
       route_stop_id: "00000000-0000-4000-8000-000000000040",
       shipment_id: "00000000-0000-4000-8000-000000000030",
       operation_type: "PICKUP",
@@ -42,6 +45,7 @@ test("loads a Route analysis snapshot with one projection query", async () => {
     {
       route_id: routeId,
       route_revision: "4",
+      route_status: "PLANNED",
       route_stop_id: "00000000-0000-4000-8000-000000000041",
       shipment_id: "00000000-0000-4000-8000-000000000031",
       operation_type: "DELIVERY",
@@ -61,6 +65,7 @@ test("loads a Route analysis snapshot with one projection query", async () => {
   assert.deepEqual(result, {
     routeId,
     routeVersion: 4,
+    routeStatus: RouteStatus.Planned,
     stops: [
       {
         routeStopId: "00000000-0000-4000-8000-000000000040",

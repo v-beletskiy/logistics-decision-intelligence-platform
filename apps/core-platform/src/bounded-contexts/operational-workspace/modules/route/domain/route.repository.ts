@@ -1,3 +1,4 @@
+import type { ShipmentId } from "../../shipment/domain/shipment-id.js";
 import type { Route } from "./route.aggregate.js";
 import type { RouteId } from "./route-id.js";
 
@@ -12,6 +13,10 @@ export abstract class RouteRepository {
     tenantId: string,
     id: RouteId,
   ): Promise<LoadedRoute | null>;
+  abstract findPlannedByShipmentIdForUpdate(
+    tenantId: string,
+    shipmentId: ShipmentId,
+  ): Promise<readonly LoadedRoute[]>;
   abstract add(tenantId: string, route: Route): Promise<void>;
   abstract save(tenantId: string, loadedRoute: LoadedRoute): Promise<string>;
 }

@@ -21,7 +21,8 @@ publishes its own lifecycle events.
 
 ## Repositories
 
-`RouteRepository` supports `findById`, `findByIdForUpdate`, `add`, and `save`.
+`RouteRepository` supports `findById`, `findByIdForUpdate`,
+`findPlannedByShipmentIdForUpdate`, `add`, and `save`.
 `RouteStopRepository` supports identity and route-sequence lookup, ordered Route
 lookup, pessimistic route-sequence lookup, `addMany`, and `save`.
 

@@ -5,7 +5,7 @@ version.
 
 ## Invariants
 
-- It references exactly one Route and positive input version.
+- An Optimization job targets one Route and records the planning input version it was queued for.
 - Status is one of `Queued`, `Running`, `Completed`, `Cancelled`, or `Failed`.
 - Only a queued Optimization may start.
 - Only a running Optimization may complete.
