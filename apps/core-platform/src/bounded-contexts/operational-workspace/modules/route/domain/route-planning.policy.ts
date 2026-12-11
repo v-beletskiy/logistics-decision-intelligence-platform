@@ -1,12 +1,24 @@
 import { ROUTE_ERROR_CODES } from "./route-error-codes.js";
-import { DomainException } from "../../../../../shared/domain/domain.exceptions.js";
+import {
+  DomainConflictException,
+  DomainException,
+} from "../../../../../shared/domain/domain.exceptions.js";
 
 import {
   RouteStopOperationType,
+  RouteStopStatus,
+  type RouteStop,
   type RouteStopPlan,
 } from "./route-stop.aggregate.js";
 
-/** Validates cross-stop planning invariants without creating or mutating domain state. */
+export interface RouteStopSchedule {
+  readonly routeStopId: string;
+  readonly plannedArrivalAt: Date;
+  readonly plannedDepartureAt: Date;
+  readonly serviceDurationSeconds: number;
+}
+
+/** Validates the cross-stop rules for creating and rescheduling a route. */
 export class RoutePlanningPolicy {
   assertCanCreate(stops: readonly RouteStopPlan[]): void {
     if (!Array.isArray(stops) || stops.length < 2) {
@@ -50,4 +62,52 @@ export class RoutePlanningPolicy {
       }
     }
   }
+
+  assertCanRescheduleStops(
+    currentStops: readonly RouteStop[],
+    schedule: readonly RouteStopSchedule[],
+  ): void {
+    const [origin] = currentStops;
+    const [proposedOrigin] = schedule;
+    if (!origin || !proposedOrigin || currentStops.length !== schedule.length) {
+      throw invalidReplacementPlan();
+    }
+
+    if (
+      origin.id.value !== proposedOrigin.routeStopId ||
+      origin.plannedArrivalAt.getTime() !==
+        proposedOrigin.plannedArrivalAt.getTime() ||
+      origin.plannedDepartureAt.getTime() !==
+        proposedOrigin.plannedDepartureAt.getTime()
+    ) {
+      throw invalidReplacementPlan();
+    }
+
+    const unmatchedStops = new Map(
+      currentStops.map((stop) => [stop.id.value, stop]),
+    );
+    const orderedStops = schedule.map(
+      ({ routeStopId, plannedArrivalAt }, index) => {
+        const stop = unmatchedStops.get(routeStopId);
+        if (!stop || stop.status !== RouteStopStatus.Planned) {
+          throw invalidReplacementPlan();
+        }
+
+        const previous = schedule[index - 1];
+        if (previous && plannedArrivalAt < previous.plannedDepartureAt) {
+          throw invalidReplacementPlan();
+        }
+        unmatchedStops.delete(routeStopId);
+        return stop;
+      },
+    );
+    this.assertCanCreate(orderedStops);
+  }
+}
+
+function invalidReplacementPlan(): DomainConflictException {
+  return new DomainConflictException(
+    "The proposed schedule must cover the planned stops in a valid order and preserve the route origin.",
+    ROUTE_ERROR_CODES.routeReplacementPlanIsInvalid,
+  );
 }

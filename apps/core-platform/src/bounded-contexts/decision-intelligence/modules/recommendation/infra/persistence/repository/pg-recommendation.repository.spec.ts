@@ -49,10 +49,17 @@ function createRecommendation(): Recommendation {
     optimizationId: OptimizationId.from("00000000-0000-4000-8000-000000000011"),
     type: RecommendationType.OptimizeRoutePlan,
     proposedRoutePlan: ProposedRoutePlan.create({
-      orderedRouteStopIds: [
+      orderedStops: [
         RouteStopReference.from("00000000-0000-4000-8000-000000000031"),
         RouteStopReference.from("00000000-0000-4000-8000-000000000032"),
-      ],
+      ].map((routeStopId, index) => ({
+        routeStopId,
+        schedule: {
+          plannedArrivalAt: new Date(Date.UTC(2026, 0, 1, 10 + index)),
+          plannedDepartureAt: new Date(Date.UTC(2026, 0, 1, 10 + index, 5)),
+          serviceDurationSeconds: 300,
+        },
+      })),
     }),
     facts: [
       RecommendationFact.create({

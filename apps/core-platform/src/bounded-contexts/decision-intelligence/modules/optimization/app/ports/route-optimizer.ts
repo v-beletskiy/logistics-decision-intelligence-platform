@@ -9,10 +9,17 @@ export interface RouteOptimizationProblem {
   readonly matrix: CostMatrix;
 }
 
+export interface ScheduledOptimizationStop {
+  /** Index into `[fixedOrigin, ...stops]`. */
+  readonly stopIndex: number;
+  readonly plannedArrivalAt: Date;
+  readonly plannedDepartureAt: Date;
+  readonly serviceDurationSeconds: number;
+}
+
 /** Neutral solver output, free of recommendation semantics. */
 export interface RouteOptimizationSolution {
-  /** Indexes into `[fixedOrigin, ...stops]` in visit order. */
-  readonly orderedStopIndexes: readonly number[];
+  readonly orderedStops: readonly ScheduledOptimizationStop[];
   readonly metrics: RouteMetrics;
 }
 

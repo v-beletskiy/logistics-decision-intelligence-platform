@@ -36,9 +36,10 @@ const vroomStepSchema = {
     },
     distance: nonNegativeNumber,
     duration: nonNegativeNumber,
-    service: nonNegativeNumber,
-    arrival: nonNegativeNumber,
-    departure: nonNegativeNumber,
+    setup: nonNegativeInteger,
+    service: nonNegativeInteger,
+    arrival: nonNegativeInteger,
+    waiting_time: nonNegativeInteger,
   },
 } as const;
 
@@ -77,8 +78,16 @@ export const vroomSolutionSchema = {
 export type VroomSolution = FromSchema<typeof vroomSolutionSchema>;
 export type VroomRoute = NonNullable<VroomSolution["routes"]>[number];
 
+export interface ScheduledVroomTask {
+  readonly id: number;
+  readonly arrival: number;
+  readonly waiting_time: number;
+  readonly setup: number;
+  readonly service: number;
+}
+
 /** Structurally and semantically validated result for the submitted problem. */
 export interface SuccessfulVroomSolution {
   readonly route: VroomRoute;
-  readonly orderedTaskIds: readonly number[];
+  readonly orderedTasks: readonly ScheduledVroomTask[];
 }

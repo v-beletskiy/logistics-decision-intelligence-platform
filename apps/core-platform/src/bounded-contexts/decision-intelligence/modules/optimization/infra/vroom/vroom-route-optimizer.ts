@@ -29,6 +29,6 @@ export class VroomRouteOptimizer implements RouteOptimizer {
       this.config.optimization.vroomBaseUrl,
       request,
     );
-    return this.vroomMapper.toSolution(response, problem.matrix);
+    return this.vroomMapper.toSolution(response, problem);
   }
 }

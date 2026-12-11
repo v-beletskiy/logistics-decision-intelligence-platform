@@ -18,7 +18,12 @@ export interface RouteCancelledDomainEvent extends RouteDomainEvent {
   readonly type: "RouteCancelledDomainEvent";
 }
 
+export interface RoutePlanAppliedDomainEvent extends RouteDomainEvent {
+  readonly type: "RoutePlanAppliedDomainEvent";
+}
+
 export type RouteEvent =
+  | RoutePlanAppliedDomainEvent
   | RouteCreatedDomainEvent
   | RouteStartedDomainEvent
   | RouteCompletedDomainEvent

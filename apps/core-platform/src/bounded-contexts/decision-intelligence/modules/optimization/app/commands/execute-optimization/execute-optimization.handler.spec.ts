@@ -149,6 +149,7 @@ class StubRouteOptimizationInputQuery extends RouteOptimizationInputQuery {
         requestedTimeWindowEndAt: new Date("2026-01-01T18:00:00.000Z"),
         plannedArrivalAt,
         plannedDepartureAt,
+        serviceDurationSeconds: 300,
       },
       stops: [
         {
@@ -160,6 +161,7 @@ class StubRouteOptimizationInputQuery extends RouteOptimizationInputQuery {
           requestedTimeWindowEndAt: new Date("2026-01-01T18:00:00.000Z"),
           plannedArrivalAt,
           plannedDepartureAt,
+          serviceDurationSeconds: 300,
         },
         {
           routeStopId: "55555555-5555-4555-8555-555555555555",
@@ -170,6 +172,7 @@ class StubRouteOptimizationInputQuery extends RouteOptimizationInputQuery {
           requestedTimeWindowEndAt: new Date("2026-01-01T18:00:00.000Z"),
           plannedArrivalAt,
           plannedDepartureAt,
+          serviceDurationSeconds: 300,
         },
         {
           routeStopId: "66666666-6666-4666-8666-666666666666",
@@ -180,6 +183,7 @@ class StubRouteOptimizationInputQuery extends RouteOptimizationInputQuery {
           requestedTimeWindowEndAt: new Date("2026-01-01T18:00:00.000Z"),
           plannedArrivalAt,
           plannedDepartureAt,
+          serviceDurationSeconds: 300,
         },
       ],
     };
@@ -216,11 +220,18 @@ class StubRouteOptimizer extends RouteOptimizer {
     super();
   }
 
-  async optimize(
-    _problem: RouteOptimizationProblem,
-  ): Promise<RouteOptimizationSolution> {
+  async optimize({
+    fixedOrigin,
+    stops,
+  }: RouteOptimizationProblem): Promise<RouteOptimizationSolution> {
+    const inputStops = [fixedOrigin, ...stops];
     return {
-      orderedStopIndexes: this.orderedStopIndexes,
+      orderedStops: this.orderedStopIndexes.map((stopIndex) => ({
+        stopIndex,
+        plannedArrivalAt: inputStops[stopIndex].plannedArrivalAt,
+        plannedDepartureAt: inputStops[stopIndex].plannedDepartureAt,
+        serviceDurationSeconds: inputStops[stopIndex].serviceDurationSeconds,
+      })),
       metrics: { distanceKm: 30, durationSeconds: 1800 },
     };
   }

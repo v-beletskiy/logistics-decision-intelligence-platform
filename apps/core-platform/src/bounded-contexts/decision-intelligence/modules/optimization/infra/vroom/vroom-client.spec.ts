@@ -82,3 +82,67 @@ test("rejects malformed VROOM route data at the adapter boundary", async () => {
     /malformed optimization response/,
   );
 });
+
+test("rejects a VROOM task that omits waiting time", async () => {
+  const client = new VroomClient(
+    httpClient({
+      code: 0,
+      routes: [
+        {
+          vehicle: 1,
+          cost: 0,
+          steps: [{ type: "job", id: 1, arrival: 0, setup: 0, service: 0 }],
+        },
+      ],
+    }),
+  );
+
+  await assert.rejects(
+    () =>
+      client.optimize("http://vroom:3000", {
+        ...request,
+        jobs: [{ id: 1, location: [30.52, 50.45], location_index: 0 }],
+      }),
+    /task without valid schedule data/,
+  );
+});
+
+test("rejects a VROOM task scheduled outside its service window", async () => {
+  const client = new VroomClient(
+    httpClient({
+      code: 0,
+      routes: [
+        {
+          vehicle: 1,
+          cost: 0,
+          steps: [
+            {
+              type: "job",
+              id: 1,
+              arrival: 0,
+              waiting_time: 5,
+              setup: 0,
+              service: 0,
+            },
+          ],
+        },
+      ],
+    }),
+  );
+
+  await assert.rejects(
+    () =>
+      client.optimize("http://vroom:3000", {
+        ...request,
+        jobs: [
+          {
+            id: 1,
+            location: [30.52, 50.45],
+            location_index: 0,
+            time_windows: [[6, 8]],
+          },
+        ],
+      }),
+    /inconsistent task schedule/,
+  );
+});

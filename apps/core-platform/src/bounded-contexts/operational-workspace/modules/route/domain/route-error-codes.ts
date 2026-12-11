@@ -33,6 +33,12 @@ export const ROUTE_ERROR_CODES = defineErrorCodes(
     shipmentPickupMustPrecedeDelivery: "shipment-pickup-must-precede-delivery",
     validRouteStopOperationTypeMustBeSpecified:
       "valid-route-stop-operation-type-must-be-specified",
+    onlyAPlannedRouteCanBeRescheduled:
+      "only-a-planned-route-can-be-rescheduled",
+    onlyAPlannedRouteStopCanBeRescheduled:
+      "only-a-planned-route-stop-can-be-rescheduled",
+    routeStopServiceDurationIsInvalid: "route-stop-service-duration-is-invalid",
+    routeReplacementPlanIsInvalid: "route-replacement-plan-is-invalid",
     routeStopStatusIsInvalid: "route-stop-status-is-invalid",
     arrivalCanOnlyBeRecordedForAPlannedRouteStop:
       "arrival-can-only-be-recorded-for-a-planned-route-stop",

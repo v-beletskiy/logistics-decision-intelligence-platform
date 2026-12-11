@@ -37,6 +37,14 @@ future work and are not wired into composition.
 
 ## Recommendation Acceptance
 
-Applying an accepted Recommendation to Operational Workspace is not yet
-implemented or exposed. It will require a producer-owned cross-context contract
-rather than direct access to Operational Workspace handlers.
+Decision Intelligence stores the proposed stop order and schedule with the
+Recommendation. The recommendation list exposes the schedule for review.
+
+The acceptance command checks the dispatcher's permission, saves the
+Recommendation with its expected revision, and publishes the typed
+`recommendationAccepted` application event. The Operational Workspace
+subscriber uses the same database transaction. It locks the planned Route,
+compares the current planning fingerprint with the Optimization's stored
+fingerprint, and applies the proposed sequence and times. A conflict or failed
+write rolls back the entire acceptance. Rejection records the decision in
+Decision Intelligence.

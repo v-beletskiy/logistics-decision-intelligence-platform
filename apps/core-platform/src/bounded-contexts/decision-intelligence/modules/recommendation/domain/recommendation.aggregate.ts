@@ -152,9 +152,12 @@ export class Recommendation extends Aggregate<
   }
 
   static create(details: CreateRecommendationParams): Recommendation {
-    if (!(details.proposedRoutePlan instanceof ProposedRoutePlan)) {
+    if (
+      !(details.proposedRoutePlan instanceof ProposedRoutePlan) ||
+      !details.proposedRoutePlan.scheduledStops
+    ) {
       throw new DomainException(
-        "An optimize route plan recommendation requires a valid proposed route plan.",
+        "An optimize route plan recommendation requires a complete proposed schedule.",
         RECOMMENDATION_ERROR_CODES.optimizeRoutePlanRecommendationRequiresAProposedRoutePlan,
       );
     }
@@ -171,12 +174,6 @@ export class Recommendation extends Aggregate<
     id: RecommendationId,
     props: RecommendationProps,
   ): Recommendation {
-    if (props.analysisRequestEventId === undefined) {
-      throw new DomainException(
-        "A persisted recommendation analysis requires its request event ID.",
-        RECOMMENDATION_ERROR_CODES.recommendationAnalysisLifecycleIsInvalid,
-      );
-    }
     return new Recommendation(id, props);
   }
 

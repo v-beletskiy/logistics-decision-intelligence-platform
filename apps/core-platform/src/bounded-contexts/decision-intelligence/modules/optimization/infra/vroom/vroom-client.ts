@@ -8,6 +8,7 @@ import { HttpClient } from "../../../../../../shared/infra/http/http-client.js";
 import type { VroomRequest } from "./vroom-request.js";
 import {
   vroomSolutionSchema,
+  type ScheduledVroomTask,
   type SuccessfulVroomSolution,
   type VroomSolution,
 } from "./vroom-solution.schema.js";
@@ -50,30 +51,62 @@ function decodeVroomSolution(
     throw new Error("VROOM returned an incomplete optimization solution.");
   }
 
-  const orderedTaskIds = route.steps.flatMap((step) =>
-    (step.type === "job" ||
-      step.type === "pickup" ||
-      step.type === "delivery") &&
-    step.id !== undefined
-      ? [step.id]
-      : [],
+  const orderedTasks: ScheduledVroomTask[] = [];
+  for (const step of route.steps) {
+    if (
+      step.type !== "job" &&
+      step.type !== "pickup" &&
+      step.type !== "delivery"
+    )
+      continue;
+    const { id, arrival, waiting_time, setup, service } = step;
+    if (
+      id === undefined ||
+      arrival === undefined ||
+      waiting_time === undefined ||
+      setup === undefined ||
+      service === undefined ||
+      ![id, arrival, waiting_time, setup, service].every(Number.isSafeInteger)
+    ) {
+      throw new Error("VROOM returned a task without valid schedule data.");
+    }
+    orderedTasks.push({ id, arrival, waiting_time, setup, service });
+  }
+
+  const submittedTasks = new Map(
+    [
+      ...request.jobs,
+      ...request.shipments.flatMap(({ pickup, delivery }) => [
+        pickup,
+        delivery,
+      ]),
+    ].map((task) => [task.id, task] as const),
   );
-  const expectedTaskIds = new Set([
-    ...request.jobs.map((job) => job.id),
-    ...request.shipments.flatMap((shipment) => [
-      shipment.pickup.id,
-      shipment.delivery.id,
-    ]),
-  ]);
   if (
-    orderedTaskIds.length !== expectedTaskIds.size ||
-    new Set(orderedTaskIds).size !== expectedTaskIds.size ||
-    orderedTaskIds.some((taskId) => !expectedTaskIds.has(taskId))
+    orderedTasks.length !== submittedTasks.size ||
+    new Set(orderedTasks.map(({ id }) => id)).size !== submittedTasks.size
   ) {
     throw new Error("VROOM returned an incomplete optimization solution.");
   }
 
-  return { route, orderedTaskIds };
+  let previousDeparture = request.vehicles[0].time_window[0];
+  for (const task of orderedTasks) {
+    const submitted = submittedTasks.get(task.id);
+    if (!submitted) throw new Error("VROOM returned an unexpected task.");
+    const serviceStart = task.arrival + task.waiting_time;
+    if (
+      task.arrival < previousDeparture ||
+      task.service !== (submitted.service ?? 0) ||
+      (submitted.time_windows !== undefined &&
+        !submitted.time_windows.some(
+          ([start, end]) => serviceStart >= start && serviceStart <= end,
+        ))
+    ) {
+      throw new Error("VROOM returned an inconsistent task schedule.");
+    }
+    previousDeparture = serviceStart + task.setup + task.service;
+  }
+  return { route, orderedTasks };
 }
 
 function parseVroomSolution(value: unknown): VroomSolution {

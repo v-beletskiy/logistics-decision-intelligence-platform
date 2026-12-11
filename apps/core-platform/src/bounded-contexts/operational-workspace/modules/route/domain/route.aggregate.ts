@@ -110,6 +110,16 @@ export class Route extends Aggregate<RouteId, RouteEvent> {
     this.raiseDomainEvent("RouteStartedDomainEvent");
   }
 
+  recordPlanApplied(): void {
+    if (this._status !== RouteStatus.Planned) {
+      throw new DomainConflictException(
+        "Only a planned route can be rescheduled.",
+        ROUTE_ERROR_CODES.onlyAPlannedRouteCanBeRescheduled,
+      );
+    }
+    this.raiseDomainEvent("RoutePlanAppliedDomainEvent");
+  }
+
   startStop(sequence: number): void {
     this.assertCanExecuteStop(sequence);
     if (this._activeStopSequence !== undefined) {

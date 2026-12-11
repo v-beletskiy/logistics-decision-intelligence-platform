@@ -34,6 +34,11 @@ export interface RecommendationListItem {
   readonly status: RecommendationStatus;
   readonly score: number;
   readonly proposedRouteStopIds: readonly string[];
+  readonly proposedRouteStops?: readonly {
+    readonly routeStopId: string;
+    readonly plannedArrivalAt: string;
+    readonly plannedDepartureAt: string;
+  }[];
   readonly facts: readonly RecommendationFactListItem[];
   readonly analysisStatus: RecommendationAnalysisStatus;
   readonly analysis?: RecommendationAnalysisListItem;

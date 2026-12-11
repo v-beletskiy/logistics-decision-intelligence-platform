@@ -2,7 +2,6 @@ import {
   OptimizationStopOperationType,
   type OptimizationStop,
 } from "../../domain/optimization-stop.js";
-import type { CostMatrix } from "../../domain/cost-matrix.js";
 import type {
   RouteOptimizationProblem,
   RouteOptimizationSolution,
@@ -48,7 +47,7 @@ export class VroomMapper {
           start,
           start_index: 0,
           time_window: [
-            toSeconds(fixedOrigin.plannedDepartureAt),
+            Math.ceil(fixedOrigin.plannedDepartureAt.getTime() / 1000),
             latestRequestedEnd,
           ],
         },
@@ -69,9 +68,12 @@ export class VroomMapper {
 
   toSolution(
     solution: SuccessfulVroomSolution,
-    matrix: CostMatrix,
+    { fixedOrigin, matrix }: RouteOptimizationProblem,
   ): RouteOptimizationSolution {
-    const orderedStopIndexes = [0, ...solution.orderedTaskIds];
+    const orderedStopIndexes = [
+      0,
+      ...solution.orderedTasks.map(({ id }) => id),
+    ];
     const distanceKm = this.routeDistance(
       orderedStopIndexes,
       matrix.distanceMatrix,
@@ -82,7 +84,23 @@ export class VroomMapper {
     );
 
     return {
-      orderedStopIndexes,
+      orderedStops: [
+        {
+          stopIndex: 0,
+          plannedArrivalAt: fixedOrigin.plannedArrivalAt,
+          plannedDepartureAt: fixedOrigin.plannedDepartureAt,
+          serviceDurationSeconds: fixedOrigin.serviceDurationSeconds,
+        },
+        ...solution.orderedTasks.map((task) => ({
+          stopIndex: task.id,
+          plannedArrivalAt: new Date(task.arrival * 1000),
+          plannedDepartureAt: new Date(
+            (task.arrival + task.waiting_time + task.setup + task.service) *
+              1000,
+          ),
+          serviceDurationSeconds: task.service,
+        })),
+      ],
       metrics: { distanceKm, durationSeconds },
     };
   }
@@ -129,10 +147,7 @@ function toVroomTask(stop: OptimizationStop, index: number): VroomRequest["jobs"
     id: index,
     location: [stop.location.longitude, stop.location.latitude],
     location_index: index,
-    service: Math.max(
-      0,
-      toSeconds(stop.plannedDepartureAt) - toSeconds(stop.plannedArrivalAt),
-    ),
+    service: stop.serviceDurationSeconds,
     time_windows: [
       [
         toSeconds(stop.requestedTimeWindowStartAt),

@@ -7,7 +7,9 @@ import {
 } from "../../../../domain/route-stop.aggregate.js";
 import { RouteId } from "../../../../domain/route-id.js";
 import { RouteStopId } from "../../../../domain/route-stop-id.js";
+import type { LoadedRouteStop } from "../../../../domain/route-stop.repository.js";
 import { ShipmentId } from "../../../../../shipment/domain/shipment-id.js";
+import type { IUpdateRouteStopSchedulesParams } from "../queries/route-stop.update-schedules.queries.js";
 
 export interface RouteStopPersistenceRow {
   readonly id: string;
@@ -18,6 +20,7 @@ export interface RouteStopPersistenceRow {
   readonly status: string;
   readonly planned_arrival_at: Date;
   readonly planned_departure_at: Date;
+  readonly planned_service_duration_seconds: number | null;
   readonly actual_arrival_at: Date | null;
   readonly actual_departure_at: Date | null;
 }
@@ -34,6 +37,8 @@ export class RouteStopMapper {
         status: row.status as RouteStopStatus,
         plannedArrivalAt: row.planned_arrival_at,
         plannedDepartureAt: row.planned_departure_at,
+        plannedServiceDurationSeconds:
+          row.planned_service_duration_seconds ?? undefined,
         actualArrivalAt: row.actual_arrival_at ?? undefined,
         actualDepartureAt: row.actual_departure_at ?? undefined,
       };
@@ -54,6 +59,28 @@ export class RouteStopMapper {
       plannedDepartureAt: stop.plannedDepartureAt,
       actualArrivalAt: stop.actualArrivalAt,
       actualDepartureAt: stop.actualDepartureAt,
+    };
+  }
+
+  static toScheduleUpdateParams(
+    tenantId: string,
+    routeId: RouteId,
+    stops: readonly LoadedRouteStop[],
+  ): IUpdateRouteStopSchedulesParams {
+    return {
+      tenantId,
+      routeId: routeId.value,
+      stops: JSON.stringify(
+        stops.map(({ aggregate, expectedRevision }) => ({
+          id: aggregate.id.value,
+          expected_revision: expectedRevision,
+          sequence: aggregate.sequence,
+          planned_arrival_at: aggregate.plannedArrivalAt,
+          planned_departure_at: aggregate.plannedDepartureAt,
+          planned_service_duration_seconds:
+            aggregate.plannedServiceDurationSeconds ?? null,
+        })),
+      ),
     };
   }
 }

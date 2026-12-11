@@ -51,6 +51,11 @@ export class RoutePlanningSnapshotHandler implements RoutePlanningSnapshotQuery 
               stop.requestedTimeWindowEndAt.toISOString(),
               stop.plannedArrivalAt.toISOString(),
               stop.plannedDepartureAt.toISOString(),
+              // Preserve the fingerprint of existing optimization jobs when the derived value still applies.
+              ...(stop.serviceDurationSeconds ===
+              inferredServiceDurationSeconds(stop)
+                ? []
+                : [stop.serviceDurationSeconds]),
             ]),
           ]),
         )
@@ -81,5 +86,20 @@ function toPlanningStopSnapshot(
     requestedTimeWindowEndAt: stop.requestedTimeWindowEndAt,
     plannedArrivalAt: stop.plannedArrivalAt,
     plannedDepartureAt: stop.plannedDepartureAt,
+    serviceDurationSeconds:
+      stop.plannedServiceDurationSeconds ??
+      inferredServiceDurationSeconds(stop),
   };
+}
+
+function inferredServiceDurationSeconds(
+  stop: Pick<
+    RoutePlanningStopSnapshot,
+    "plannedArrivalAt" | "plannedDepartureAt"
+  >,
+): number {
+  return (
+    Math.round(stop.plannedDepartureAt.getTime() / 1000) -
+    Math.round(stop.plannedArrivalAt.getTime() / 1000)
+  );
 }

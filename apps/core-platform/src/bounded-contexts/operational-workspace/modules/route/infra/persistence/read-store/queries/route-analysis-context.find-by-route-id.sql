@@ -8,6 +8,7 @@ SELECT
   s.operation_type,
   s.planned_arrival_at,
   s.planned_departure_at,
+  s.planned_service_duration_seconds,
   CASE s.operation_type
     WHEN 'PICKUP' THEN shipment.pickup_start_at
     WHEN 'DELIVERY' THEN shipment.delivery_start_at

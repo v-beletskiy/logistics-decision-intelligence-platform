@@ -1,18 +1,13 @@
-/* @name AddRecommendationRoutePlanStops */
+/* @name AddRecommendationRoutePlanStops
+   @param rows -> ((tenantId!, recommendationId!, routeStopId!, sequence!, plannedArrivalAt, plannedDepartureAt, serviceDurationSeconds)...) */
 INSERT INTO decision_intelligence.recommendation_route_plan_stops (
   tenant_id,
   recommendation_id,
   route_stop_id,
-  sequence
+  sequence,
+  planned_arrival_at,
+  planned_departure_at,
+  service_duration_seconds
 )
-SELECT
-  :tenantId!,
-  incoming.recommendation_id,
-  incoming.route_stop_id,
-  incoming.sequence
-FROM unnest(
-  :recommendationIds!::uuid[],
-  :routeStopIds!::uuid[],
-  :sequences!::int4[]
-) AS incoming(recommendation_id, route_stop_id, sequence)
+VALUES :rows
 ON CONFLICT (tenant_id, recommendation_id, route_stop_id) DO NOTHING;

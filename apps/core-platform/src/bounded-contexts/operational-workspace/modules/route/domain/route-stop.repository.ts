@@ -30,6 +30,11 @@ export abstract class RouteStopRepository {
     tenantId: string,
     stops: readonly RouteStop[],
   ): Promise<void>;
+  abstract saveSchedules(
+    tenantId: string,
+    routeId: RouteId,
+    stops: readonly LoadedRouteStop[],
+  ): Promise<void>;
   abstract save(
     tenantId: string,
     loadedRouteStop: LoadedRouteStop,

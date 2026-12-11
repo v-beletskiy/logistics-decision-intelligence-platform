@@ -41,6 +41,13 @@ interface FindingPersistenceData {
   readonly description: string;
 }
 
+interface ProposedRouteStopPersistenceData {
+  readonly routeStopId: string;
+  readonly plannedArrivalAt: string | null;
+  readonly plannedDepartureAt: string | null;
+  readonly serviceDurationSeconds: number | null;
+}
+
 /** Maps between the Recommendation aggregate and its PostgreSQL representation. */
 export class RecommendationMapper {
   static toDomain(row: IFindRecommendationByIdResult): Recommendation {
@@ -76,12 +83,25 @@ export class RecommendationMapper {
               findings,
             })
           : undefined;
-      const routeStopIds = row.proposed_route_stop_ids as unknown as readonly string[];
+      const routeStops =
+        row.proposed_route_stops as unknown as readonly ProposedRouteStopPersistenceData[];
       const proposedRoutePlan =
-        routeStopIds.length > 0
-          ? ProposedRoutePlan.reconstitute({
-              orderedRouteStopIds: routeStopIds.map(RouteStopReference.from),
-            })
+        routeStops.length > 0
+          ? ProposedRoutePlan.reconstitute(
+              routeStops.map((stop) => ({
+                routeStopId: RouteStopReference.from(stop.routeStopId),
+                schedule:
+                  stop.plannedArrivalAt === null ||
+                  stop.plannedDepartureAt === null ||
+                  stop.serviceDurationSeconds === null
+                    ? undefined
+                    : {
+                        plannedArrivalAt: new Date(stop.plannedArrivalAt),
+                        plannedDepartureAt: new Date(stop.plannedDepartureAt),
+                        serviceDurationSeconds: stop.serviceDurationSeconds,
+                      },
+              })),
+            )
           : undefined;
       return Recommendation.reconstitute(RecommendationId.from(row.id), {
         routeId: RouteReference.from(row.route_id),
@@ -152,21 +172,24 @@ export class RecommendationMapper {
     tenantId: string,
     recommendations: readonly Recommendation[],
   ): IAddRecommendationRoutePlanStopsParams | undefined {
-    const recommendationIds: string[] = [];
-    const routeStopIds: string[] = [];
-    const sequences: number[] = [];
-    for (const recommendation of recommendations) {
-      recommendation.proposedRoutePlan?.orderedRouteStopIds.forEach(
-        (routeStopId, index) => {
-          recommendationIds.push(recommendation.id.value);
-          routeStopIds.push(routeStopId.value);
-          sequences.push(index + 1);
-        },
-      );
-    }
-    return recommendationIds.length > 0
-      ? { tenantId, recommendationIds, routeStopIds, sequences }
-      : undefined;
+    const rows = recommendations.flatMap((recommendation) => {
+      const plan = recommendation.proposedRoutePlan;
+      if (!plan) return [];
+      const scheduledStops = plan.scheduledStops;
+      return plan.orderedRouteStopIds.map((routeStopId, index) => {
+        const schedule = scheduledStops?.[index].schedule;
+        return {
+          tenantId,
+          recommendationId: recommendation.id.value,
+          routeStopId: routeStopId.value,
+          sequence: index + 1,
+          plannedArrivalAt: schedule?.plannedArrivalAt,
+          plannedDepartureAt: schedule?.plannedDepartureAt,
+          serviceDurationSeconds: schedule?.serviceDurationSeconds,
+        };
+      });
+    });
+    return rows.length > 0 ? { rows } : undefined;
   }
 
   static toReconcileFactsParams(

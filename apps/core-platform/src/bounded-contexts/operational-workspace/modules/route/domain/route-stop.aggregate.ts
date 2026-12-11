@@ -41,6 +41,7 @@ export interface CreateRouteStopParams extends RouteStopPlan {
 
 export interface RouteStopProps extends CreateRouteStopParams {
   readonly status: RouteStopStatus;
+  readonly plannedServiceDurationSeconds?: number;
   readonly actualArrivalAt?: Date;
   readonly actualDepartureAt?: Date;
 }
@@ -49,10 +50,11 @@ export interface RouteStopProps extends CreateRouteStopParams {
 export class RouteStop extends Aggregate<RouteStopId, RouteStopEvent> {
   readonly routeId: RouteId;
   readonly shipmentId: ShipmentId;
-  readonly sequence: number;
+  private _sequence: number;
   readonly operationType: RouteStopOperationType;
-  private readonly _plannedArrivalAt: Date;
-  private readonly _plannedDepartureAt: Date;
+  private _plannedArrivalAt: Date;
+  private _plannedDepartureAt: Date;
+  private _plannedServiceDurationSeconds?: number;
   private _actualArrivalAt?: Date;
   private _actualDepartureAt?: Date;
   private _status: RouteStopStatus;
@@ -61,7 +63,7 @@ export class RouteStop extends Aggregate<RouteStopId, RouteStopEvent> {
     super(id);
     this.routeId = props.routeId;
     this.shipmentId = props.shipmentId;
-    this.sequence = requirePositiveSafeInteger(
+    this._sequence = requirePositiveSafeInteger(
       props.sequence,
       "Route stop sequence",
     );
@@ -87,6 +89,12 @@ export class RouteStop extends Aggregate<RouteStopId, RouteStopEvent> {
       props.plannedDepartureAt,
       "Route stop planned departure",
     );
+    this._plannedServiceDurationSeconds = props.plannedServiceDurationSeconds;
+    this.assertServiceDurationIsValid(
+      this._plannedServiceDurationSeconds,
+      this._plannedArrivalAt,
+      this._plannedDepartureAt,
+    );
     this._actualArrivalAt = optionalValidDate(
       props.actualArrivalAt,
       "Route stop actual arrival",
@@ -96,6 +104,14 @@ export class RouteStop extends Aggregate<RouteStopId, RouteStopEvent> {
       "Route stop actual departure",
     );
     this.assertTimelineIsValid();
+  }
+
+  get sequence(): number {
+    return this._sequence;
+  }
+
+  get plannedServiceDurationSeconds(): number | undefined {
+    return this._plannedServiceDurationSeconds;
   }
 
   get status(): RouteStopStatus {
@@ -127,6 +143,57 @@ export class RouteStop extends Aggregate<RouteStopId, RouteStopEvent> {
 
   static reconstitute(id: RouteStopId, props: RouteStopProps): RouteStop {
     return new RouteStop(id, props);
+  }
+
+  reschedule(
+    sequence: number,
+    plannedArrivalAt: Date,
+    plannedDepartureAt: Date,
+    serviceDurationSeconds: number,
+  ): boolean {
+    if (this._status !== RouteStopStatus.Planned) {
+      throw new DomainConflictException(
+        "Only a planned route stop can be rescheduled.",
+        ROUTE_ERROR_CODES.onlyAPlannedRouteStopCanBeRescheduled,
+      );
+    }
+    const nextSequence = requirePositiveSafeInteger(
+      sequence,
+      "Route stop sequence",
+    );
+    const arrival = requireValidDate(
+      plannedArrivalAt,
+      "Route stop planned arrival",
+    );
+    const departure = requireValidDate(
+      plannedDepartureAt,
+      "Route stop planned departure",
+    );
+    if (departure < arrival) {
+      throw new DomainException(
+        "Route stop planned departure cannot precede arrival.",
+        ROUTE_ERROR_CODES.routeStopPlannedDepartureCannotPrecedeArrival,
+      );
+    }
+    this.assertServiceDurationIsValid(
+      serviceDurationSeconds,
+      arrival,
+      departure,
+    );
+    if (
+      this._sequence === nextSequence &&
+      this._plannedArrivalAt.getTime() === arrival.getTime() &&
+      this._plannedDepartureAt.getTime() === departure.getTime() &&
+      this._plannedServiceDurationSeconds === serviceDurationSeconds
+    ) {
+      return false;
+    }
+    this._sequence = nextSequence;
+    this._plannedArrivalAt = arrival;
+    this._plannedDepartureAt = departure;
+    this._plannedServiceDurationSeconds = serviceDurationSeconds;
+    this.raiseDomainEvent("RouteStopRescheduledDomainEvent");
+    return true;
   }
 
   recordArrival(at: Date): void {
@@ -175,6 +242,26 @@ export class RouteStop extends Aggregate<RouteStopId, RouteStopEvent> {
     }
     this._status = RouteStopStatus.Cancelled;
     this.raiseDomainEvent("RouteStopCancelledDomainEvent");
+  }
+
+  private assertServiceDurationIsValid(
+    duration: number | undefined,
+    arrival: Date,
+    departure: Date,
+  ): void {
+    if (
+      duration !== undefined &&
+      (!Number.isSafeInteger(duration) ||
+        duration < 0 ||
+        duration >
+          Math.round(departure.getTime() / 1000) -
+            Math.round(arrival.getTime() / 1000))
+    ) {
+      throw new DomainException(
+        "Route stop service duration must fit within its planned stop times.",
+        ROUTE_ERROR_CODES.routeStopServiceDurationIsInvalid,
+      );
+    }
   }
 
   private assertTimelineIsValid(): void {

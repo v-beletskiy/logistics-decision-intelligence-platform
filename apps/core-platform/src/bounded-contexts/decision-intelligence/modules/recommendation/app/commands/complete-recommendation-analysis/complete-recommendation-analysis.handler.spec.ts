@@ -72,10 +72,17 @@ test("attaches a completed analysis once for its request event", async () => {
     optimizationId: OptimizationId.from("44444444-4444-4444-8444-444444444444"),
     type: RecommendationType.OptimizeRoutePlan,
     proposedRoutePlan: ProposedRoutePlan.create({
-      orderedRouteStopIds: [
+      orderedStops: [
         RouteStopReference.from("55555555-5555-4555-8555-555555555555"),
         RouteStopReference.from("66666666-6666-4666-8666-666666666666"),
-      ],
+      ].map((routeStopId, index) => ({
+        routeStopId,
+        schedule: {
+          plannedArrivalAt: new Date(Date.UTC(2026, 0, 1, 10 + index)),
+          plannedDepartureAt: new Date(Date.UTC(2026, 0, 1, 10 + index, 5)),
+          serviceDurationSeconds: 300,
+        },
+      })),
     }),
     facts: [
       RecommendationFact.create({

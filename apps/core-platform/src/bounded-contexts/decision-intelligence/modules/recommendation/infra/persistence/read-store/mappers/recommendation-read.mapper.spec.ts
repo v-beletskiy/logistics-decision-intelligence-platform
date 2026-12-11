@@ -14,9 +14,19 @@ test("maps recommendation projection rows to read models", () => {
       analysis_status: "COMPLETED",
       summary: "The proposed order reduces distance.",
       confidence: 92,
-      proposed_route_stop_ids: [
-        "33333333-3333-4333-8333-333333333333",
-        "44444444-4444-4444-8444-444444444444",
+      proposed_route_stops: [
+        {
+          routeStopId: "33333333-3333-4333-8333-333333333333",
+          plannedArrivalAt: "2026-01-01T10:00:00+00:00",
+          plannedDepartureAt: "2026-01-01T10:05:00+00:00",
+          serviceDurationSeconds: 300,
+        },
+        {
+          routeStopId: "44444444-4444-4444-8444-444444444444",
+          plannedArrivalAt: "2026-01-01T11:00:00+00:00",
+          plannedDepartureAt: "2026-01-01T11:05:00+00:00",
+          serviceDurationSeconds: 300,
+        },
       ],
       facts: [
         {
@@ -37,6 +47,11 @@ test("maps recommendation projection rows to read models", () => {
     },
   ]);
 
+  assert.deepEqual(recommendation?.proposedRouteStops?.[0], {
+    routeStopId: "33333333-3333-4333-8333-333333333333",
+    plannedArrivalAt: "2026-01-01T10:00:00.000Z",
+    plannedDepartureAt: "2026-01-01T10:05:00.000Z",
+  });
   assert.equal(recommendation?.analysisStatus, "COMPLETED");
   assert.equal(recommendation?.analysis?.confidence, 92);
   assert.equal(recommendation?.facts[0]?.improvement, -12);
@@ -44,4 +59,40 @@ test("maps recommendation projection rows to read models", () => {
     "33333333-3333-4333-8333-333333333333",
     "44444444-4444-4444-8444-444444444444",
   ]);
+});
+
+test("keeps the stop order when a proposal has an incomplete schedule", () => {
+  const [recommendation] = RecommendationReadMapper.toListItems([
+    {
+      id: "11111111-1111-4111-8111-111111111111",
+      optimization_id: "22222222-2222-4222-8222-222222222222",
+      type: "OPTIMIZE_ROUTE_PLAN",
+      status: "PENDING",
+      score: 12,
+      analysis_status: "PENDING",
+      summary: null,
+      confidence: null,
+      facts: [],
+      findings: [],
+      proposed_route_stops: [
+        {
+          routeStopId: "33333333-3333-4333-8333-333333333333",
+          plannedArrivalAt: "2026-01-01T10:00:00+00:00",
+          plannedDepartureAt: "2026-01-01T10:05:00+00:00",
+          serviceDurationSeconds: 300,
+        },
+        {
+          routeStopId: "44444444-4444-4444-8444-444444444444",
+          plannedArrivalAt: null,
+          plannedDepartureAt: null,
+          serviceDurationSeconds: null,
+        },
+      ],
+    },
+  ]);
+  assert.deepEqual(recommendation?.proposedRouteStopIds, [
+    "33333333-3333-4333-8333-333333333333",
+    "44444444-4444-4444-8444-444444444444",
+  ]);
+  assert.equal(recommendation?.proposedRouteStops, undefined);
 });

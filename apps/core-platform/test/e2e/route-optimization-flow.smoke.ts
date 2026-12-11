@@ -31,6 +31,7 @@ interface OptimizedRoute {
   readonly id: string;
   readonly revision: number;
   readonly inputVersion: string;
+  readonly recommendation: RecommendationsResponse["items"][number];
 }
 
 interface OptimizationRow {
@@ -39,8 +40,16 @@ interface OptimizationRow {
   readonly status: string;
 }
 
+interface ScheduledStop {
+  readonly routeStopId: string;
+  readonly plannedArrivalAt: string;
+  readonly plannedDepartureAt: string;
+}
+
 interface RecommendationsResponse {
   readonly items: readonly {
+    readonly id: string;
+    readonly status: string;
     readonly optimizationId: string;
     readonly type: string;
     readonly score: number;
@@ -49,6 +58,7 @@ interface RecommendationsResponse {
       readonly recommendedValue: number;
     }[];
     readonly proposedRouteStopIds: readonly string[];
+    readonly proposedRouteStops?: readonly ScheduledStop[];
   }[];
 }
 
@@ -93,6 +103,8 @@ async function runRouteOptimizationSmoke(): Promise<void> {
       concurrentRouteId,
       shipment,
     );
+    await verifyAcceptance(context, shipmentIds);
+    await verifyLegacyProposalCanStillBeRejected(context, shipmentIds);
   } finally {
     await database.end();
   }
@@ -118,9 +130,7 @@ async function verifyRouteGetsImprovingRecommendation(
   const routeId = await createRoute(context.api, shipmentIds);
   const revision = await routeRevision(context, routeId);
   const optimization = await completedOptimization(context, routeId, 1);
-  const { items } = await context.api<RecommendationsResponse>(
-    `/api/v1/recommendations?routeId=${routeId}`,
-  );
+  const items = await listRecommendations(context.api, routeId);
   assert.equal(items.length, 1);
   const [recommendation] = items;
   assert.equal(recommendation.optimizationId, optimization.id);
@@ -132,12 +142,26 @@ async function verifyRouteGetsImprovingRecommendation(
     ),
   );
 
-  const { rows } = await context.database.query<{ id: string }>(
-    `SELECT id FROM operational_workspace.route_stops
-     WHERE tenant_id = $1 AND route_id = $2 ORDER BY sequence`,
-    [context.tenantId, routeId],
+  const originalStops = await liveStops(context, routeId);
+  const originalOrder = originalStops.map(({ routeStopId }) => routeStopId);
+  const schedule = recommendation.proposedRouteStops;
+  assert.ok(schedule);
+  assert.deepEqual(
+    schedule.map(({ routeStopId }) => routeStopId),
+    recommendation.proposedRouteStopIds,
   );
-  const originalOrder = rows.map(({ id }) => id);
+  assert.deepEqual(schedule[0], originalStops[0]);
+  for (const [index, stop] of schedule.entries()) {
+    assert.ok(
+      Date.parse(stop.plannedDepartureAt) >= Date.parse(stop.plannedArrivalAt),
+    );
+    if (index > 0) {
+      assert.ok(
+        Date.parse(stop.plannedArrivalAt) >=
+          Date.parse(schedule[index - 1].plannedDepartureAt),
+      );
+    }
+  }
   assert.equal(recommendation.proposedRouteStopIds[0], originalOrder[0]);
   assert.deepEqual(
     new Set(recommendation.proposedRouteStopIds),
@@ -146,7 +170,12 @@ async function verifyRouteGetsImprovingRecommendation(
   assert.notDeepEqual(recommendation.proposedRouteStopIds, originalOrder);
   console.log("Created a route and read an improving recommendation from Core.");
 
-  return { id: routeId, revision, inputVersion: optimization.input_version };
+  return {
+    id: routeId,
+    revision,
+    inputVersion: optimization.input_version,
+    recommendation,
+  };
 }
 
 async function verifyTimeWindowEditReoptimizes(
@@ -157,6 +186,17 @@ async function verifyTimeWindowEditReoptimizes(
   const updatedShipment = withDeliveryWindowEnd(shipment, "2030-01-11T00:00:00.000Z");
   await updateShipment(context.api, updatedShipment);
 
+  const stale = await decide(
+    context.api,
+    route.recommendation.id,
+    "acceptance",
+    409,
+  );
+  assert.equal(
+    stale?.type,
+    "urn:problem:logistics:operational-workspace.route.planning-input-changed",
+  );
+  assert.equal(await recommendationStatus(context, route), "PENDING");
   const optimization = await completedOptimization(context, route.id, 2);
   assert.notEqual(optimization.input_version, route.inputVersion);
   assert.equal(await routeRevision(context, route.id), route.revision);
@@ -251,16 +291,174 @@ async function verifyCancelledRouteIsSkipped(
   console.log("A shipment edit skipped the cancelled route.");
 }
 
-async function signIn(): Promise<ApiRequest> {
+async function verifyAcceptance(
+  context: SmokeContext,
+  shipmentIds: readonly string[],
+): Promise<void> {
+  const route = await verifyRouteGetsImprovingRecommendation(
+    context,
+    shipmentIds,
+  );
+  const original = await liveStops(context, route.id);
+  const { database, api } = context;
+  const { id } = route.recommendation;
+  const dispatcher = await signInAs(context, "DISPATCHER");
+
+  const planner = await signInAs(context, "PLANNER");
+  await decide(planner, id, "acceptance", 403);
+  await decide(planner, id, "rejection", 403);
+  await decide(dispatcher, randomUUID(), "acceptance", 404);
+  await decide(dispatcher, "invalid-id", "acceptance", 400);
+
+  // Fail the route save after the recommendation and stop changes have been written.
+  await database.query(`ALTER TABLE operational_workspace.routes
+    ADD CONSTRAINT smoke_reject_route_revision CHECK (revision = 1) NOT VALID`);
+  try {
+    await decide(dispatcher, id, "acceptance", 500);
+    assert.deepEqual(await liveStops(context, route.id), original);
+    assert.equal(await routeRevision(context, route.id), route.revision);
+    assert.equal(await recommendationStatus(context, route), "PENDING");
+  } finally {
+    await database.query(`ALTER TABLE operational_workspace.routes
+      DROP CONSTRAINT smoke_reject_route_revision`);
+  }
+
+  await decide(dispatcher, id, "acceptance", 204);
+  assert.deepEqual(
+    await liveStops(context, route.id),
+    route.recommendation.proposedRouteStops,
+  );
+  assert.equal(await routeRevision(context, route.id), route.revision + 1);
+  assert.equal(await recommendationStatus(context, route), "ACCEPTED");
+  assert.equal((await optimizations(context, route.id)).length, 1);
+  await decide(api, id, "acceptance", 409);
+  await decide(api, id, "rejection", 409);
+  console.log(
+    "The dispatcher applied the reviewed schedule. A failed route write rolled back acceptance.",
+  );
+}
+
+async function verifyLegacyProposalCanStillBeRejected(
+  context: SmokeContext,
+  shipmentIds: readonly string[],
+): Promise<void> {
+  const route = await verifyRouteGetsImprovingRecommendation(
+    context,
+    shipmentIds,
+  );
+  const original = await liveStops(context, route.id);
+  const { api, database, tenantId } = context;
+  const { id } = route.recommendation;
+  await database.query(
+    `UPDATE decision_intelligence.recommendation_route_plan_stops
+    SET planned_arrival_at = NULL, planned_departure_at = NULL, service_duration_seconds = NULL
+    WHERE tenant_id = $1 AND recommendation_id = $2`,
+    [tenantId, id],
+  );
+  await database.query(
+    `UPDATE decision_intelligence.recommendations SET analysis_request_event_id = NULL
+    WHERE tenant_id = $1 AND id = $2`,
+    [tenantId, id],
+  );
+
+  const [legacy] = await listRecommendations(api, route.id);
+  assert.deepEqual(
+    legacy.proposedRouteStopIds,
+    route.recommendation.proposedRouteStopIds,
+  );
+  assert.equal(legacy.proposedRouteStops, undefined);
+  const conflict = await decide(api, id, "acceptance", 409);
+  assert.equal(
+    conflict?.type,
+    "urn:problem:logistics:decision-intelligence.recommendation.proposal-schedule-required",
+  );
+
+  await decide(api, id, "rejection", 204);
+  assert.equal(await recommendationStatus(context, route), "REJECTED");
+  assert.equal(await routeRevision(context, route.id), route.revision);
+  assert.deepEqual(await liveStops(context, route.id), original);
+  console.log(
+    "The API kept order-only proposals visible and recorded a rejection without changing the route.",
+  );
+}
+
+function decide(
+  api: ApiRequest,
+  recommendationId: string,
+  action: "acceptance" | "rejection",
+  status: number,
+) {
+  return api<{ type: string } | undefined>(
+    `/api/v1/recommendations/${recommendationId}/${action}`,
+    {
+      method: "PUT",
+      status,
+    },
+  );
+}
+
+async function listRecommendations(api: ApiRequest, routeId: string) {
+  const { items } = await api<RecommendationsResponse>(
+    `/api/v1/recommendations?routeId=${routeId}`,
+  );
+  return items;
+}
+
+async function recommendationStatus(
+  { api }: SmokeContext,
+  route: OptimizedRoute,
+) {
+  const items = await listRecommendations(api, route.id);
+  return items.find(({ id }) => id === route.recommendation.id)?.status;
+}
+
+async function liveStops(
+  { database, tenantId }: SmokeContext,
+  routeId: string,
+): Promise<ScheduledStop[]> {
+  const { rows } = await database.query<{
+    id: string;
+    planned_arrival_at: Date;
+    planned_departure_at: Date;
+  }>(
+    `SELECT id, planned_arrival_at, planned_departure_at FROM operational_workspace.route_stops
+     WHERE tenant_id = $1 AND route_id = $2 ORDER BY sequence`,
+    [tenantId, routeId],
+  );
+  return rows.map(({ id, planned_arrival_at, planned_departure_at }) => ({
+    routeStopId: id,
+    plannedArrivalAt: planned_arrival_at.toISOString(),
+    plannedDepartureAt: planned_departure_at.toISOString(),
+  }));
+}
+
+async function signInAs(
+  { database, tenantId }: SmokeContext,
+  role: "DISPATCHER" | "PLANNER",
+) {
+  const email = `smoke-${role.toLowerCase()}@example.test`;
+  await database.query(
+    `INSERT INTO administration.users (id, tenant_id, email, password_hash, roles)
+    SELECT $1, tenant_id, $2, password_hash, ARRAY[$3]::text[]
+    FROM administration.users WHERE tenant_id = $4 AND email = 'smoke@example.test'`,
+    [randomUUID(), email, role, tenantId],
+  );
+  return signIn(email);
+}
+
+async function signIn(email = "smoke@example.test"): Promise<ApiRequest> {
   const apiUrl = requiredEnvironment("CORE_API_URL");
   const request = createApiRequest(apiUrl);
-  const { accessToken } = await request<{ accessToken: string }>("/api/v1/auth/tokens", {
-    method: "POST",
-    body: {
-      email: "smoke@example.test",
-      password: requiredEnvironment("SMOKE_ADMIN_PASSWORD"),
+  const { accessToken } = await request<{ accessToken: string }>(
+    "/api/v1/auth/tokens",
+    {
+      method: "POST",
+      body: {
+        email,
+        password: requiredEnvironment("SMOKE_ADMIN_PASSWORD"),
+      },
     },
-  });
+  );
   return createApiRequest(apiUrl, accessToken);
 }
 
@@ -327,8 +525,11 @@ async function verifyRoutingServices(): Promise<void> {
     if (!tableResponse?.ok || !solverResponse) return;
     await solverResponse.body?.cancel();
 
-    const table: { code: string; durations: number[][]; distances: number[][] } =
-      await tableResponse.json();
+    const table: {
+      code: string;
+      durations: number[][];
+      distances: number[][];
+    } = await tableResponse.json();
     assert.equal(table.code, "Ok");
     for (const matrix of [table.durations, table.distances]) {
       assert.equal(matrix.length, points.length);

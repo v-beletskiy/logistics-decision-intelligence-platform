@@ -14,6 +14,7 @@ export interface RoutePlanningStopSnapshot {
   readonly requestedTimeWindowEndAt: Date;
   readonly plannedArrivalAt: Date;
   readonly plannedDepartureAt: Date;
+  readonly serviceDurationSeconds: number;
 }
 
 /** Read-only Route planning data published for in-process context integrations. */

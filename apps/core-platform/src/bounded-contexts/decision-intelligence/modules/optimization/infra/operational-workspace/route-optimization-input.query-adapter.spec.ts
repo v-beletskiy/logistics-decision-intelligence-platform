@@ -36,6 +36,7 @@ function snapshot(stopCount: number): RoutePlanningSnapshot {
       requestedTimeWindowEndAt: new Date("2026-01-01T10:05:00.000Z"),
       plannedArrivalAt: new Date("2026-01-01T10:00:00.000Z"),
       plannedDepartureAt: new Date("2026-01-01T10:05:00.000Z"),
+      serviceDurationSeconds: 300,
     })),
   };
 }

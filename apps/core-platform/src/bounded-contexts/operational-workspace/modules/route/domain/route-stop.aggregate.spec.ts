@@ -61,3 +61,22 @@ test("RouteStop does not complete before an arrival", () => {
     /in-progress route stop/,
   );
 });
+
+test("RouteStop applies a planned sequence and schedule to the existing stop", () => {
+  const stop = createStop();
+  const id = stop.id;
+  const arrival = new Date("2026-08-05T09:10:00Z");
+  const departure = new Date("2026-08-05T09:25:00Z");
+
+  assert.equal(stop.reschedule(2, arrival, departure, 600), true);
+
+  assert.equal(stop.id, id);
+  assert.equal(stop.sequence, 2);
+  assert.deepEqual(stop.plannedArrivalAt, arrival);
+  assert.deepEqual(stop.plannedDepartureAt, departure);
+  assert.equal(stop.plannedServiceDurationSeconds, 600);
+  assert.equal(
+    stop.pullDomainEvents()[0]?.type,
+    "RouteStopRescheduledDomainEvent",
+  );
+});

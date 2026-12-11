@@ -7,5 +7,6 @@ plan before Aggregate creation:
 - each Shipment has exactly one pickup and one delivery;
 - pickup precedes delivery for each Shipment.
 
-The policy receives validated `RouteStopPlan` values, performs no persistence,
-and does not create or mutate Domain state.
+`RoutePlanningPolicy.assertCanRescheduleStops(...)` checks that the proposed order
+covers the planned stops, preserves the first stop and its times, keeps
+pickups before deliveries, and avoids overlapping stop times.

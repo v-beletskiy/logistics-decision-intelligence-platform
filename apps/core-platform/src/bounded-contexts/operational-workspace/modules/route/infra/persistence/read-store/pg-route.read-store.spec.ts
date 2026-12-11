@@ -39,6 +39,7 @@ test("loads a Route analysis snapshot with one projection query", async () => {
       requested_time_window_end_at: new Date("2026-01-01T12:00:00.000Z"),
       planned_arrival_at: new Date("2026-01-01T10:00:00.000Z"),
       planned_departure_at: new Date("2026-01-01T10:05:00.000Z"),
+      planned_service_duration_seconds: null,
       latitude: 50.45,
       longitude: 30.52,
     },
@@ -53,6 +54,7 @@ test("loads a Route analysis snapshot with one projection query", async () => {
       requested_time_window_end_at: new Date("2026-01-01T14:00:00.000Z"),
       planned_arrival_at: new Date("2026-01-01T11:00:00.000Z"),
       planned_departure_at: new Date("2026-01-01T11:05:00.000Z"),
+      planned_service_duration_seconds: 240,
       latitude: 49.84,
       longitude: 24.03,
     },
@@ -86,6 +88,7 @@ test("loads a Route analysis snapshot with one projection query", async () => {
         requestedTimeWindowEndAt: new Date("2026-01-01T14:00:00.000Z"),
         plannedArrivalAt: new Date("2026-01-01T11:00:00.000Z"),
         plannedDepartureAt: new Date("2026-01-01T11:05:00.000Z"),
+        plannedServiceDurationSeconds: 240,
       },
     ],
   });

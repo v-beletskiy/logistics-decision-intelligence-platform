@@ -104,15 +104,22 @@ export class ExecuteOptimizationHandler extends CommandHandler {
     const evaluation = this.evaluator.evaluate({
       stops: optimizationStops,
       matrix,
-      orderedStopIndexes: solution.orderedStopIndexes,
+      orderedStopIndexes: solution.orderedStops.map(
+        ({ stopIndex }) => stopIndex,
+      ),
     });
     if (evaluation.score > 0) {
       return CandidateRecommendation.create({
         routeId,
         type: RecommendationType.OptimizeRoutePlan,
         proposedRoutePlan: ProposedRoutePlan.create({
-          orderedRouteStopIds: solution.orderedStopIndexes.map((index) =>
-            RouteStopReference.from(optimizationStops[index]?.routeStopId),
+          orderedStops: solution.orderedStops.map(
+            ({ stopIndex, ...schedule }) => ({
+              routeStopId: RouteStopReference.from(
+                optimizationStops[stopIndex]?.routeStopId,
+              ),
+              schedule,
+            }),
           ),
         }),
         facts: [

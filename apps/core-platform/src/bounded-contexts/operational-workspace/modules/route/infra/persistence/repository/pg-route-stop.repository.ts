@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 
+import { ConcurrencyConflictException } from "../../../../../../../shared/app/app.exceptions.js";
 import { PgDatabase } from "../../../../../../../shared/infra/persistence/pg-database.js";
 import { execRevisionedPgUpdate } from "../../../../../../../shared/infra/persistence/pg-repository-write.js";
 import { RouteId } from "../../../domain/route-id.js";
@@ -15,6 +16,7 @@ import { findRouteStopByRouteIdAndSequenceForUpdate } from "./queries/route-stop
 import { findRouteStopByRouteIdAndSequence } from "./queries/route-stop.find-by-route-id-and-sequence.queries.js";
 import { findRouteStopsByRouteId } from "./queries/route-stop.find-by-route-id.queries.js";
 import { insertRouteStops } from "./queries/route-stop.insert-many.queries.js";
+import { updateRouteStopSchedules } from "./queries/route-stop.update-schedules.queries.js";
 import { updateRouteStop } from "./queries/route-stop.update.queries.js";
 
 @Injectable()
@@ -93,6 +95,23 @@ export class PgRouteStopRepository extends RouteStopRepository {
     await this.database.exec(insertRouteStops, {
       rows: stops.map((stop) => RouteStopMapper.toPersistence(tenantId, stop)),
     });
+  }
+
+  async saveSchedules(
+    tenantId: string,
+    routeId: RouteId,
+    stops: readonly LoadedRouteStop[],
+  ): Promise<void> {
+    if (stops.length === 0) return;
+    const updated = await this.database.exec(
+      updateRouteStopSchedules,
+      RouteStopMapper.toScheduleUpdateParams(tenantId, routeId, stops),
+    );
+    if (updated.length !== stops.length) {
+      throw new ConcurrencyConflictException(
+        "The route stops changed before their schedule could be saved.",
+      );
+    }
   }
 
   async save(

@@ -19,6 +19,7 @@ const stops: readonly OptimizationStop[] = [
     requestedTimeWindowEndAt: new Date("2026-08-10T08:30:00Z"),
     plannedArrivalAt: new Date("2026-08-10T08:00:00Z"),
     plannedDepartureAt: new Date("2026-08-10T08:30:00Z"),
+    serviceDurationSeconds: 300,
   },
   {
     routeStopId: "00000000-0000-4000-8000-000000000002",
@@ -29,6 +30,7 @@ const stops: readonly OptimizationStop[] = [
     requestedTimeWindowEndAt: new Date("2026-08-10T09:30:00Z"),
     plannedArrivalAt: new Date("2026-08-10T09:00:00Z"),
     plannedDepartureAt: new Date("2026-08-10T09:30:00Z"),
+    serviceDurationSeconds: 300,
   },
   {
     routeStopId: "00000000-0000-4000-8000-000000000003",
@@ -39,6 +41,7 @@ const stops: readonly OptimizationStop[] = [
     requestedTimeWindowEndAt: new Date("2026-08-10T10:30:00Z"),
     plannedArrivalAt: new Date("2026-08-10T10:00:00Z"),
     plannedDepartureAt: new Date("2026-08-10T10:30:00Z"),
+    serviceDurationSeconds: 300,
   },
 ];
 

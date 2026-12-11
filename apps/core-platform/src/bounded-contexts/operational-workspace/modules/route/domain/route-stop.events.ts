@@ -16,7 +16,12 @@ export interface RouteStopCancelledDomainEvent extends RouteStopDomainEvent {
   readonly type: "RouteStopCancelledDomainEvent";
 }
 
+export interface RouteStopRescheduledDomainEvent extends RouteStopDomainEvent {
+  readonly type: "RouteStopRescheduledDomainEvent";
+}
+
 export type RouteStopEvent =
+  | RouteStopRescheduledDomainEvent
   | RouteStopArrivedDomainEvent
   | RouteStopDepartedDomainEvent
   | RouteStopCancelledDomainEvent;

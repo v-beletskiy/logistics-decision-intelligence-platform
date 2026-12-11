@@ -226,6 +226,9 @@ class InMemoryRouteStopRepository extends RouteStopRepository {
     record.revision += 1;
     return Promise.resolve(String(record.revision));
   }
+  async saveSchedules(): Promise<void> {
+    throw new Error("Route rescheduling is not used by these tests.");
+  }
 }
 
 class InMemoryShipmentRepository extends ShipmentRepository {

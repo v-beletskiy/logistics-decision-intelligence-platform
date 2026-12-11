@@ -201,6 +201,9 @@ class InMemoryRouteStopRepository extends RouteStopRepository {
   save(): Promise<string> {
     return Promise.resolve("2");
   }
+  async saveSchedules(): Promise<void> {
+    throw new Error("Route rescheduling is not used by these tests.");
+  }
 }
 
 class InMemoryVehicleRepository extends VehicleRepository {

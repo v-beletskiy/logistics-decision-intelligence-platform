@@ -120,6 +120,7 @@ function routeInput(inputVersion: string): RouteOptimizationInput {
       requestedTimeWindowEndAt: plannedDepartureAt,
       plannedArrivalAt,
       plannedDepartureAt,
+      serviceDurationSeconds: 300,
     },
     stops: [],
   };

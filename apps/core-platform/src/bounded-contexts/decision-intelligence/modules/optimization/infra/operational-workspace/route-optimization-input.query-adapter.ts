@@ -61,5 +61,6 @@ function toOptimizationStop(stop: RoutePlanningStopSnapshot): OptimizationStop {
     requestedTimeWindowEndAt: stop.requestedTimeWindowEndAt,
     plannedArrivalAt: stop.plannedArrivalAt,
     plannedDepartureAt: stop.plannedDepartureAt,
+    serviceDurationSeconds: stop.serviceDurationSeconds,
   };
 }

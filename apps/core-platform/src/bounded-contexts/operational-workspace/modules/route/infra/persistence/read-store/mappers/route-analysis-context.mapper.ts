@@ -49,6 +49,12 @@ export class RouteAnalysisContextMapper {
         requestedTimeWindowEndAt: row.requested_time_window_end_at,
         plannedArrivalAt: row.planned_arrival_at,
         plannedDepartureAt: row.planned_departure_at,
+        ...(row.planned_service_duration_seconds === null
+          ? {}
+          : {
+              plannedServiceDurationSeconds:
+                row.planned_service_duration_seconds,
+            }),
       },
     ];
   }

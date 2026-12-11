@@ -14,4 +14,5 @@ export interface OptimizationStop {
   readonly requestedTimeWindowEndAt: Date;
   readonly plannedArrivalAt: Date;
   readonly plannedDepartureAt: Date;
+  readonly serviceDurationSeconds: number;
 }

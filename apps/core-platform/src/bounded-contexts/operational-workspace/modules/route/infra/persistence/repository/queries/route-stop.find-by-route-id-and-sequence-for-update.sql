@@ -8,6 +8,7 @@ SELECT
   s.status,
   s.planned_arrival_at,
   s.planned_departure_at,
+  s.planned_service_duration_seconds,
   s.actual_arrival_at,
   s.actual_departure_at,
   s.revision

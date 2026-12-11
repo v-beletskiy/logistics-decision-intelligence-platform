@@ -18,4 +18,5 @@ export interface RouteAnalysisStopResult {
   readonly requestedTimeWindowEndAt: Date;
   readonly plannedArrivalAt: Date;
   readonly plannedDepartureAt: Date;
+  readonly plannedServiceDurationSeconds?: number;
 }
