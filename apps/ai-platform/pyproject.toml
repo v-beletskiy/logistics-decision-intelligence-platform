@@ -1,0 +1,18 @@
+[project]
+name = "ai-platform"
+version = "0.1.0"
+description = "AI-powered operational assistance for the Logistics Decision Intelligence Platform."
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.11.23,<0.12"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "grpcio-tools>=1.86,<2",
+    "ruff>=0.15,<0.16",
+]
+

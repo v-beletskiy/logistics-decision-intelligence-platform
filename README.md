@@ -59,13 +59,16 @@ Start the local stack:
 pnpm docker:up
 ```
 
-Core Platform's generated TypeScript gRPC bindings are versioned with the
-Protobuf contracts. After changing a contract, regenerate the bindings from the
-repository root and commit both changes:
+After changing a Protobuf contract, regenerate the bindings for all apps from
+the repository root:
 
 ```bash
 pnpm grpc:generate
 ```
+
+Commit the contract and Core Platform's generated TypeScript bindings together.
+AI Platform's Python bindings are local build output. Install uv before running
+generation for AI Platform.
 
 Compose waits for PostgreSQL to become healthy, runs database migrations as a
 one-shot service, and starts Core Platform only after migrations complete.

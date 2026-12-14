@@ -1,0 +1,8 @@
+{
+  "name": "@logistics-decision-intelligence/ai-platform",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "grpc:generate": "mkdir -p build/grpc && find ../../packages/grpc-contracts/proto -type f -name '*.proto' -exec uv run --locked python -m grpc_tools.protoc -I../../packages/grpc-contracts/proto --python_out=build/grpc --pyi_out=build/grpc --grpc_python_out=build/grpc {} +"
+  }
+}

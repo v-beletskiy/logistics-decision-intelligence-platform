@@ -5,7 +5,7 @@ Protocol Buffers are the source of truth for Core Platform and AI Platform inter
 This package contains only language-neutral `.proto` source contracts. It owns
 the contract module, formatting, linting, and breaking-change policy.
 
-Each consuming service owns its language-specific Buf generation configuration
+Each consuming service owns its language-specific generation tooling
 and generates its own client/server stubs from this source. Generated artifacts
 are build outputs and must not be edited.
 
@@ -14,7 +14,7 @@ generator already supplies a `Service` suffix. For example,
 `RecommendationAnalysis` generates `RecommendationAnalysisService`; naming the
 proto service `RecommendationAnalysisService` would produce `ServiceService`, so avoid names like `RecommendationAnalysisService`.
 
-- Core Platform generates TypeScript `grpc-js` stubs with
-  `pnpm grpc:generate`.
-- The AI Platform must generate Python stubs in its own build from this same
-  module.
+Run `pnpm grpc:generate` from the repository root to generate bindings for
+all apps. Run it from an app directory to generate that app's bindings only.
+Core Platform generates TypeScript `grpc-js` stubs and AI Platform generates
+Python bindings. See the [AI Platform setup](../../apps/ai-platform/README.md#grpc-bindings).

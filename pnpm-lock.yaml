@@ -31,6 +31,8 @@ importers:
         specifier: ^8.65.0
         version: 8.65.0(eslint@10.8.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@5.9.3)
 
+  apps/ai-platform: {}
+
   apps/core-platform:
     dependencies:
       '@bufbuild/protobuf':
