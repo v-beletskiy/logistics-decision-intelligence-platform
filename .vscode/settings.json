@@ -1,0 +1,8 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/apps/ai-platform/.venv/bin/python",
+  "python.analysis.extraPaths": [
+    "apps/ai-platform/src",
+    "apps/ai-platform/build/grpc",
+    "apps/ai-platform/tests"
+  ]
+}

@@ -6,7 +6,7 @@ x-core-platform-build: &core-platform-build
   init: true
 
 x-core-platform-environment: &core-platform-environment
-  DATABASE_URL: postgresql://postgres:postgres@postgres:5432/logistics_smoke
+  DATABASE_URL: postgresql://postgres:postgres@core-platform-postgres:5432/logistics_smoke
   DATABASE_POOL_MAX: "10"
   RABBITMQ_URL: amqp://logistics:logistics@rabbitmq:5672
   RABBITMQ_RECONNECT_DELAY_MS: "100"
@@ -25,6 +25,21 @@ x-core-platform-api-environment: &core-platform-api-environment
   JWT_ACCESS_TOKEN_TTL_SECONDS: "900"
   JWT_PRIVATE_KEY: ${SMOKE_JWT_PRIVATE_KEY}
   JWT_PUBLIC_KEY: ${SMOKE_JWT_PUBLIC_KEY}
+  AI_SERVICE_CLIENT_SECRET: ${SMOKE_AI_SERVICE_CLIENT_SECRET}
+  GRPC_ALLOW_INSECURE_SERVICE_AUTH: "true"
+
+x-ai-platform-smoke: &ai-platform-smoke
+  build:
+    context: ../..
+    dockerfile: apps/ai-platform/Dockerfile
+  init: true
+  environment: &ai-platform-smoke-environment
+    DATABASE_URL: postgresql://ai_platform:ai_platform@ai-platform-postgres:5432/ai_platform
+    RABBITMQ_URL: amqp://logistics:logistics@rabbitmq:5672/
+    CORE_SERVICE_TOKEN_URL: http://core-platform-api:3000/api/v1/auth/service-tokens
+    CORE_GRPC_TARGET: core-platform-api:50051
+    AI_ALLOW_INSECURE_CORE: "true"
+    AI_SERVICE_CLIENT_SECRET: ${SMOKE_AI_SERVICE_CLIENT_SECRET}
 
 services:
   core-platform-migrations:
@@ -38,7 +53,7 @@ services:
       <<: *core-platform-api-environment
       PROCESS_ROLE: api
     depends_on:
-      postgres:
+      core-platform-postgres:
         condition: service_healthy
     restart: "no"
 
@@ -59,7 +74,7 @@ services:
     depends_on:
       core-platform-migrations:
         condition: service_completed_successfully
-      postgres:
+      core-platform-postgres:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
@@ -90,7 +105,7 @@ services:
     depends_on:
       core-platform-migrations:
         condition: service_completed_successfully
-      postgres:
+      core-platform-postgres:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
@@ -99,32 +114,7 @@ services:
       vroom:
         condition: service_started
 
-  core-platform-smoke:
-    <<: *core-platform-build
-    working_dir: /workspace/apps/core-platform
-    command:
-      - sh
-      - -ec
-      - >-
-        pnpm --filter @logistics-decision-intelligence/background-processing build &&
-        pnpm build &&
-        INITIAL_ADMIN_PASSWORD="$${SMOKE_ADMIN_PASSWORD}" pnpm admin:provision --
-        --tenant-id "$${SMOKE_TENANT_ID}" --email smoke@example.test &&
-        node test/e2e/route-optimization-flow.smoke.ts
-    environment:
-      <<: *core-platform-api-environment
-      PROCESS_ROLE: api
-      HOST: 0.0.0.0
-      PORT: "3000"
-      GRPC_HOST: 0.0.0.0
-      GRPC_PORT: "50051"
-      CORE_API_URL: http://core-platform-api:3000
-      OSRM_URL: http://osrm:5000
-      VROOM_URL: http://vroom:3000
-      SMOKE_TENANT_ID: ${SMOKE_TENANT_ID}
-      SMOKE_ADMIN_PASSWORD: ${SMOKE_ADMIN_PASSWORD}
-
-  postgres:
+  core-platform-postgres:
     image: postgres:18
     environment:
       POSTGRES_DB: logistics_smoke
@@ -138,6 +128,68 @@ services:
       timeout: 5s
       retries: 24
       start_period: 5s
+
+  core-platform-smoke:
+    <<: *core-platform-build
+    working_dir: /workspace/apps/core-platform
+    command:
+      - sh
+      - -ec
+      - >-
+        pnpm --filter @logistics-decision-intelligence/background-processing build &&
+        pnpm build &&
+        INITIAL_ADMIN_PASSWORD="$${SMOKE_ADMIN_PASSWORD}" pnpm admin:provision --
+        --tenant-id "$${SMOKE_TENANT_ID}" --email smoke@example.test &&
+        node tests/e2e/route-optimization-flow.smoke.ts
+    environment:
+      <<: *core-platform-api-environment
+      PROCESS_ROLE: api
+      HOST: 0.0.0.0
+      PORT: "3000"
+      GRPC_HOST: 0.0.0.0
+      GRPC_PORT: "50051"
+      CORE_API_URL: http://core-platform-api:3000
+      OSRM_URL: http://osrm:5000
+      VROOM_URL: http://vroom:3000
+      SMOKE_TENANT_ID: ${SMOKE_TENANT_ID}
+      AI_SMOKE_DATABASE_URL: postgresql://ai_platform:ai_platform@ai-platform-postgres:5432/ai_platform
+      SMOKE_ADMIN_PASSWORD: ${SMOKE_ADMIN_PASSWORD}
+      SMOKE_VERBOSE: ${SMOKE_VERBOSE:-false}
+
+  ai-platform-postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ai_platform
+      POSTGRES_USER: ai_platform
+      POSTGRES_PASSWORD: ai_platform
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "ai_platform", "-d", "ai_platform"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+  ai-platform-migrations:
+    <<: *ai-platform-smoke
+    entrypoint: [".venv/bin/ai-platform-migrate"]
+    depends_on:
+      ai-platform-postgres:
+        condition: service_healthy
+
+  ai-platform-background-processing:
+    <<: *ai-platform-smoke
+    environment:
+      <<: *ai-platform-smoke-environment
+      PROCESS_ROLE: worker
+      AI_FAKE_MODEL: "true"
+    depends_on:
+      ai-platform-migrations:
+        condition: service_completed_successfully
+      core-platform-api:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
 
   rabbitmq:
     image: rabbitmq:4.3.4-management

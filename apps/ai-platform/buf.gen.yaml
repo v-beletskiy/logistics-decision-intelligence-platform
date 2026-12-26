@@ -1,0 +1,14 @@
+# Python bindings for packages/grpc-contracts. Keep plugin versions in step with
+# the runtimes in uv.lock: protobuf 7.x needs protoc v35.x gencode or older, and
+# grpc/python must not be newer than grpcio.
+version: v2
+clean: true
+plugins:
+  - remote: buf.build/protocolbuffers/python:v35.1
+    out: build/grpc
+  - remote: buf.build/protocolbuffers/pyi:v35.1
+    out: build/grpc
+  - remote: buf.build/grpc/python:v1.86.0
+    out: build/grpc
+  - remote: buf.build/community/nipunn1313-mypy-grpc:v5.1.0
+    out: build/grpc

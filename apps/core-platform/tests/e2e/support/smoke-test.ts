@@ -3,6 +3,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const waitTimeoutMs = 60_000;
 
+export const verbose = env.SMOKE_VERBOSE === "true";
+
 interface ApiRequestOptions {
   readonly method?: string;
   readonly body?: unknown;
@@ -50,4 +52,8 @@ export function requiredEnvironment(name: string): string {
   const value = env[name];
   if (!value) throw new Error(`${name} must be configured.`);
   return value;
+}
+
+export function showStep(title: string, data: unknown): void {
+  if (verbose) console.log(`\n=== ${title}\n${JSON.stringify(data, null, 2)}\n`);
 }

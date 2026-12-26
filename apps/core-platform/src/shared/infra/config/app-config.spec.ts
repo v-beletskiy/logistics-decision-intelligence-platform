@@ -64,6 +64,41 @@ test("requires one supported process role before full validation", () => {
   );
 });
 
+test("requires gRPC TLS for configured service auth unless explicitly allowed", () => {
+  const environment = {
+    ...validEnvironment,
+    AI_SERVICE_CLIENT_SECRET: "a".repeat(32),
+  };
+  assert.throws(() => createAppConfig(environment), AppConfigurationError);
+  assert.throws(
+    () =>
+      createAppConfig({
+        ...environment,
+        GRPC_ALLOW_INSECURE_SERVICE_AUTH: "true",
+        GRPC_TLS_CERT_PATH: "/cert.pem",
+      }),
+    AppConfigurationError,
+  );
+
+  const local = createAppConfig({
+    ...environment,
+    GRPC_ALLOW_INSECURE_SERVICE_AUTH: "true",
+  });
+  if (local.processRole !== "api") assert.fail("Expected API configuration.");
+  assert.equal(local.grpc.tls, undefined);
+
+  const secure = createAppConfig({
+    ...environment,
+    GRPC_TLS_CERT_PATH: "/cert.pem",
+    GRPC_TLS_KEY_PATH: "/key.pem",
+  });
+  if (secure.processRole !== "api") assert.fail("Expected API configuration.");
+  assert.deepEqual(secure.grpc.tls, {
+    certPath: "/cert.pem",
+    keyPath: "/key.pem",
+  });
+});
+
 test("requires JWT keys only for an API process", () => {
   assert.throws(
     () => createAppConfig({ ...validEnvironment, JWT_PRIVATE_KEY: undefined }),

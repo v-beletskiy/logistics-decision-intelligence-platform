@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
 import { Pool } from "pg";
+import { connect } from "amqplib";
 
 import {
   createRouteBody,
@@ -11,6 +12,8 @@ import {
 import {
   createApiRequest,
   requiredEnvironment,
+  showStep,
+  verbose,
   waitFor,
 } from "./support/smoke-test.ts";
 
@@ -57,6 +60,8 @@ interface RecommendationsResponse {
       readonly baselineValue: number;
       readonly recommendedValue: number;
     }[];
+    readonly analysisStatus: string;
+    readonly analysis?: unknown;
     readonly proposedRouteStopIds: readonly string[];
     readonly proposedRouteStops?: readonly ScheduledStop[];
   }[];
@@ -80,6 +85,7 @@ async function runRouteOptimizationSmoke(): Promise<void> {
       context,
       shipmentIds,
     );
+    await verifyAiAnalysis(context, route);
     const editedShipment = await verifyTimeWindowEditReoptimizes(
       context,
       route,
@@ -129,10 +135,21 @@ async function verifyRouteGetsImprovingRecommendation(
 ): Promise<OptimizedRoute> {
   const routeId = await createRoute(context.api, shipmentIds);
   const revision = await routeRevision(context, routeId);
+  const originalStops = await liveStops(context, routeId);
+  await showStops(context, `Route ${routeId}: original stops`, shipmentIds, originalStops);
   const optimization = await completedOptimization(context, routeId, 1);
+  showStep("Optimization", optimization);
   const items = await listRecommendations(context.api, routeId);
   assert.equal(items.length, 1);
   const [recommendation] = items;
+  const { id, type, status, score, facts } = recommendation;
+  showStep("Recommendation", { id, type, status, score, facts });
+  await showStops(
+    context,
+    "Recommendation: proposed stops",
+    shipmentIds,
+    recommendation.proposedRouteStops ?? [],
+  );
   assert.equal(recommendation.optimizationId, optimization.id);
   assert.equal(recommendation.type, "OPTIMIZE_ROUTE_PLAN");
   assert.ok(recommendation.score > 0);
@@ -142,7 +159,6 @@ async function verifyRouteGetsImprovingRecommendation(
     ),
   );
 
-  const originalStops = await liveStops(context, routeId);
   const originalOrder = originalStops.map(({ routeStopId }) => routeStopId);
   const schedule = recommendation.proposedRouteStops;
   assert.ok(schedule);
@@ -507,6 +523,67 @@ function withDeliveryWindowEnd(
   return updatedShipment;
 }
 
+async function verifyAiAnalysis(
+  { api, database, tenantId }: SmokeContext,
+  route: OptimizedRoute,
+): Promise<void> {
+  const recommendationId = route.recommendation.id;
+  const event = await waitFor("Core to attach the generated analysis", async () => {
+    const { rows } = await database.query<{ event: { id: string; type: string }; confidence: number }>(
+      `SELECT o.event, r.confidence FROM decision_intelligence.recommendations r
+       JOIN shared.integration_outbox o ON o.event_id = r.analysis_request_event_id
+       WHERE r.tenant_id = $1 AND r.id = $2 AND r.summary IS NOT NULL`,
+      [tenantId, recommendationId],
+    );
+    if (!rows[0]) return undefined;
+    assert.equal(rows[0].confidence, 80);
+    return rows[0].event;
+  });
+  const analyzed = (await listRecommendations(api, route.id)).find(
+    ({ id }) => id === recommendationId,
+  );
+  showStep("Analysis request sent to AI Platform", event);
+  showStep("AI analysis saved in Core", {
+    analysisStatus: analyzed?.analysisStatus,
+    analysis: analyzed?.analysis,
+  });
+
+  // Replay to the worker before a fresh request, whose successful completion
+  // confirms the worker has consumed the preceding replay from its queue.
+  const broker = await connect(requiredEnvironment("RABBITMQ_URL"));
+  const aiDatabase = new Pool({
+    connectionString: requiredEnvironment("AI_SMOKE_DATABASE_URL"),
+  });
+  const markerEvent = { ...event, id: randomUUID() };
+  try {
+    const channel = await broker.createConfirmChannel();
+    for (const delivery of [event, markerEvent]) {
+      channel.publish("logistics.integration", delivery.type, Buffer.from(JSON.stringify(delivery)), {
+        contentType: "application/cloudevents+json",
+        messageId: delivery.id,
+        persistent: true,
+      });
+    }
+    await channel.waitForConfirms();
+
+    await waitFor("the worker to process the replay and marker", async () => {
+      const { rows } = await aiDatabase.query(
+        "SELECT 1 FROM integration_inbox WHERE event_id = $1",
+        [markerEvent.id],
+      );
+      return rows.length || undefined;
+    });
+    const { rows } = await aiDatabase.query(
+      "SELECT count(*)::int AS count FROM integration_outbox WHERE envelope->'data'->>'requestEventId' = $1",
+      [event.id],
+    );
+    assert.equal(rows[0].count, 1);
+    console.log("Core attached the AI analysis and replay produced one committed completion.");
+  } finally {
+    await Promise.all([broker.close(), aiDatabase.end()]);
+  }
+}
+
 async function verifyRoutingServices(): Promise<void> {
   const points = routeOptimizationShipments.flatMap(({ pickup, delivery }) => [pickup, delivery]);
   const coordinates = points.map(({ longitude, latitude }) => `${longitude},${latitude}`).join(";");
@@ -587,6 +664,33 @@ async function waitForDatabaseLock(database: Pool, queryPattern: string): Promis
     );
     if (rows[0].waiting) return true;
   });
+}
+
+async function showStops(
+  { database, tenantId }: SmokeContext,
+  title: string,
+  shipmentIds: readonly string[],
+  stops: readonly ScheduledStop[],
+): Promise<void> {
+  if (!verbose) return;
+  const { rows } = await database.query<{
+    id: string;
+    shipment_id: string;
+    operation_type: string;
+  }>(
+    `SELECT id, shipment_id, operation_type FROM operational_workspace.route_stops
+     WHERE tenant_id = $1 AND id = ANY($2::uuid[])`,
+    [tenantId, stops.map(({ routeStopId }) => routeStopId)],
+  );
+  const details = new Map(rows.map((row) => [row.id, row]));
+  showStep(
+    title,
+    stops.map(({ routeStopId, plannedArrivalAt, plannedDepartureAt }) => {
+      const stop = details.get(routeStopId);
+      const shipmentNumber = shipmentIds.indexOf(stop?.shipment_id ?? "") + 1;
+      return `Shipment ${shipmentNumber} ${stop?.operation_type}: ${plannedArrivalAt} to ${plannedDepartureAt}`;
+    }),
+  );
 }
 
 async function routeRevision(

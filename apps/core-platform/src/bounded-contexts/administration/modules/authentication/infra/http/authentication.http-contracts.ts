@@ -9,3 +9,9 @@ export interface AccessTokenResponse {
   readonly tokenType: "Bearer";
   readonly expiresIn: number;
 }
+
+export interface ServiceTokenResponse {
+  readonly access_token: string;
+  readonly token_type: "Bearer";
+  readonly expires_in: number;
+}

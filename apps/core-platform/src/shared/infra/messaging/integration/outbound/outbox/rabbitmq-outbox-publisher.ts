@@ -9,7 +9,7 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from "@nestjs/common";
-import type { ConfirmChannel } from "amqplib";
+import type { ConfirmChannel, Message } from "amqplib";
 
 import { APP_CONFIG, type AppConfig } from "../../../../config/app-config.js";
 import { RabbitMqConnection } from "../../rabbitmq/connection.js";
@@ -17,6 +17,8 @@ import { IntegrationTopology } from "../../rabbitmq/topology.js";
 import { RabbitMqTopologyProvisioner } from "../../rabbitmq/topology-provisioner.js";
 import type { ClaimedOutboxEvent } from "./outbox-store.js";
 import { OutboxStore } from "./outbox-store.js";
+
+export const MANDATORY_OUTBOUND_EVENT_TYPES = Symbol("MANDATORY_OUTBOUND_EVENT_TYPES");
 
 /**
  * Publishes claimed outbox events to RabbitMQ in bounded batches with
@@ -45,6 +47,8 @@ export class RabbitMqOutboxPublisher implements OnModuleInit, OnModuleDestroy {
     private readonly outboxStore: OutboxStore,
     private readonly connection: RabbitMqConnection,
     private readonly topologyProvisioner: RabbitMqTopologyProvisioner,
+    @Inject(MANDATORY_OUTBOUND_EVENT_TYPES)
+    private readonly mandatoryEventTypes: ReadonlySet<string>,
   ) {}
 
   onModuleInit(): void {
@@ -131,8 +135,14 @@ export class RabbitMqOutboxPublisher implements OnModuleInit, OnModuleDestroy {
   private async publishBatch(
     claims: readonly ClaimedOutboxEvent[],
   ): Promise<void> {
+    const returned = new Set<string>();
+    const onReturn = ({ properties }: Message): void => {
+      if (properties.messageId) returned.add(properties.messageId);
+    };
+    let channel: ConfirmChannel | undefined;
     try {
-      const channel = await this.getChannel();
+      channel = await this.getChannel();
+      channel.on("return", onReturn);
       for (const { event } of claims) {
         const writable = channel.publish(
           IntegrationTopology.exchanges.integration.name,
@@ -142,15 +152,16 @@ export class RabbitMqOutboxPublisher implements OnModuleInit, OnModuleDestroy {
             contentType: "application/cloudevents+json",
             messageId: event.id,
             persistent: true,
+            mandatory: this.mandatoryEventTypes.has(event.type),
           },
         );
         if (!writable) {
-          await new Promise<void>((resolve) => channel.once("drain", resolve));
+          const writableChannel = channel;
+          await new Promise<void>((resolve) => writableChannel.once("drain", resolve));
         }
       }
 
-      // RabbitMQ has no multi-message publish command. Publishing to a confirm
-      // channel and awaiting once here amortizes the confirm round trip.
+      // RabbitMQ returns mandatory unroutable messages before confirming them.
       await channel.waitForConfirms();
     } catch (error: unknown) {
       const publishError =
@@ -159,9 +170,17 @@ export class RabbitMqOutboxPublisher implements OnModuleInit, OnModuleDestroy {
           : new Error("Unknown RabbitMQ publication error.");
       await this.rescheduleBatch(claims, publishError);
       throw publishError;
+    } finally {
+      channel?.off("return", onReturn);
     }
 
-    await this.markBatchPublished(claims);
+    if (returned.size > 0) {
+      await this.rescheduleBatch(
+        claims.filter(({ event }) => returned.has(event.id)),
+        new Error("RabbitMQ could not route the mandatory integration event to a queue."),
+      );
+    }
+    await this.markBatchPublished(claims.filter(({ event }) => !returned.has(event.id)));
   }
 
   private async markBatchPublished(

@@ -4,6 +4,7 @@ import {
   RecommendationAnalysisService,
   type RecommendationAnalysisServer,
 } from "../../../../../../shared/infra/grpc/generated/decision_intelligence/v1/recommendation_analysis_service.js";
+import { ServiceScope } from "../../../../../../shared/modules/access-control/app/scopes/service-scope.enum.js";
 import { GrpcServiceRegistry } from "../../../../../../shared/infra/grpc/grpc-service-registry.js";
 import { GetRecommendationAnalysisContextHandler } from "../../app/queries/get-recommendation-analysis-context/get-recommendation-analysis-context.handler.js";
 import { GetRecommendationAnalysisContextQuery } from "../../app/queries/get-recommendation-analysis-context/get-recommendation-analysis-context.query.js";
@@ -32,6 +33,6 @@ export class RecommendationAnalysisGrpcController implements OnModuleInit {
   };
 
   onModuleInit(): void {
-    this.registry.register(RecommendationAnalysisService, this.handlers);
+    this.registry.register(RecommendationAnalysisService, this.handlers, ServiceScope.RecommendationAnalysisRead);
   }
 }

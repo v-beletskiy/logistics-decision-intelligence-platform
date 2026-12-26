@@ -41,19 +41,23 @@ Commit both the `.excalidraw` source and the exported `.svg`.
 
 ## Local Development
 
-Development is container-first. Docker Compose runs every application under
-`apps/` together with local PostgreSQL and RabbitMQ. PostgreSQL is a development dependency only. Production deployments provide `DATABASE_URL` for a managed PostgreSQL service.
+Development is container-first. Docker Compose starts Core Platform, AI
+Platform, their local PostgreSQL databases, and shared RabbitMQ. 
 
-Prerequisites: Docker Desktop (or Docker Engine) and Docker Compose 2.22 or
-newer for Compose Watch.
+Prerequisites are Docker Desktop and Docker Compose. Create these files from the adjacent
+`.env.example` templates.
 
-For each app create the environment file. Located at each app root (under `apps/<app>/.env`).
-These files are supplied to the applications by Docker Compose.
+- `infrastructure/development/.env` supplies Compose interpolation values,
+  including host ports, database initialization settings, and broker credentials.
+- `apps/core-platform/.env` supplies Core platform runtime settings such as the database
+  pool size, broker retry policy, and local JWT signing keys.
+- `apps/ai-platform/.env` supplies AI platform runtime settings such as the OpenAI model
+  and API key.
 
 Core Platform starts one role per process through `PROCESS_ROLE`: `api` serves
 HTTP/gRPC transports and `worker` runs background consumers.
 
-Start the local stack:
+Configure [local authentication](#local-authentication) and the [AI worker](apps/ai-platform/README.md#recommendation-analysis-worker), then start both applications:
 
 ```bash
 pnpm docker:up
@@ -70,13 +74,13 @@ Commit the contract and Core Platform's generated TypeScript bindings together.
 AI Platform's Python bindings are local build output. Install uv before running
 generation for AI Platform.
 
-Compose waits for PostgreSQL to become healthy, runs database migrations as a
-one-shot service, and starts Core Platform only after migrations complete.
+Compose waits for both PostgreSQL services to become healthy, runs each
+application's migrations, then starts the application processes.
 
-Compose Watch synchronizes application source and configuration files, then
-restarts Core Platform cleanly. Dependency manifests and Dockerfiles trigger image rebuilds. An application's
-`.env` is deliberately excluded from both the image and source synchronization.
-After changing it, recreate the relevant container so Docker reloads `env_file`.
+Compose Watch synchronizes Core source changes and restarts its processes.
+It rebuilds the AI worker when its source, dependencies, or shared contracts
+change. After editing an app's `.env`, recreate its container so Docker
+reloads `env_file`.
 
 `JSON_SCHEMA_BASE_URI` is the stable HTTPS namespace for JSON Schema identities. Use
 an organization-owned domain in deployed environments and keep the value stable
@@ -104,7 +108,7 @@ arguments:
 
 ```bash
 INITIAL_ADMIN_PASSWORD='use-a-local-secret-manager' \
-  pnpm docker:admin:provision -- \
+  pnpm docker:admin:provision:core-platform -- \
   --tenant-id 00000000-0000-4000-8000-000000000010 \
   --email admin@example.com
 ```
@@ -118,16 +122,18 @@ Stop the stack without deleting development data:
 pnpm docker:down
 ```
 
-After adding a migration while the stack is running, apply it with:
+Apply pending migrations for the application you changed.
 
 ```bash
-pnpm docker:db:migrate
+pnpm docker:db:migrate:core-platform
+pnpm docker:db:migrate:ai-platform
 ```
 
-Build the production Core Platform image independently:
+Build each production image independently:
 
 ```bash
 pnpm docker:build:core-platform
+pnpm docker:build:ai-platform
 ```
 
 After changing repository SQL, first start the development stack so PostgreSQL
@@ -135,26 +141,31 @@ and migrations are ready, then generate bindings:
 
 ```bash
 pnpm docker:up
-pnpm docker:db:codegen
+pnpm docker:db:codegen:core-platform
 ```
 
-`docker:db:codegen` runs pgTyped in a temporary Core Platform container and
+`docker:db:codegen:core-platform` runs pgTyped in a temporary Core Platform container and
 writes the generated `*.queries.ts` files to your local checkout. Review and
 commit both the source `.sql` and generated `.queries.ts` files.
 
-### Core optimization smoke test
+### Platform smoke test
 
 With Docker running, run this from the repository root:
 
 ```bash
-pnpm smoke:core
+pnpm smoke
 ```
 
-The host command launches a Node runner that starts a temporary Docker Compose
-project and tears it down after the test. Compose runs database migrations and
-starts the Core API, worker, PostgreSQL, RabbitMQ, OSRM, and VROOM. A one-shot
-container provisions the test admin and runs the TypeScript smoke script, which
-calls the API over the Compose network.
+The runner starts an isolated Compose project with both applications, their
+databases, RabbitMQ, OSRM, and VROOM. It provisions the test admin and
+executes verification tests. The runner removes the smoke project
+afterward. Run fast service checks separately with `pnpm test` or the test
+command in the corresponding app.
+
+To see the data behind each step, run `pnpm smoke --verbose`. It prints each new
+route's stops, optimization, and recommendation, and the first recommendation's
+AI analysis request and result. The analysis comes from a fake model, so it shows
+the data flow rather than the quality of real answers.
 
 The OSRM image builds its graph from a pinned
 [Monaco road dataset](https://download.geofabrik.de/europe/monaco/). The first

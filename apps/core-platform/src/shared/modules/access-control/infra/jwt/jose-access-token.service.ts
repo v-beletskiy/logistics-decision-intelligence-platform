@@ -1,5 +1,5 @@
-import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
-import { randomUUIDv7 } from "node:crypto";
+import type { OnModuleInit } from "@nestjs/common";
+import { createHash, randomUUIDv7, timingSafeEqual } from "node:crypto";
 import {
   type IdentifiedSchema,
   JSON_SCHEMA_DRAFT_07,
@@ -7,7 +7,6 @@ import {
 } from "@logistics-decision-intelligence/validation/json-schema";
 
 import {
-  APP_CONFIG,
   AppConfigurationError,
   type ApiAppConfig,
 } from "../../../../infra/config/app-config.js";
@@ -22,7 +21,14 @@ import {
 } from "../../app/authentication/access-token-issuer.js";
 import { IdentityTokenVerifier } from "../../app/authentication/identity-token-verifier.js";
 
+import type { ServiceTokenAuthorizer } from "../../app/authentication/service-token-authorizer.js";
+import type { ServiceTokenIssuer } from "../../app/authentication/service-token-issuer.js";
+import { AuthorizationDeniedException } from "../../app/authorization/authorization.exceptions.js";
+import type { ServiceScope } from "../../app/scopes/service-scope.enum.js";
+
 const ALGORITHM = "ES256";
+const SERVICE_TOKEN_AUDIENCE = "core-platform";
+const SERVICE_TOKEN_TTL_SECONDS = 300;
 const TOKEN_TYPE = "at+jwt";
 const userAccessTokenClaimsSchema = {
   $schema: JSON_SCHEMA_DRAFT_07,
@@ -70,14 +76,20 @@ interface UserAccessTokenClaims {
   readonly type: IdentityType.User;
 }
 
+interface ServiceClientRegistration {
+  readonly id: string;
+  readonly secret: string;
+  readonly scopes: readonly ServiceScope[];
+}
+
 const claimsRegistry = new SchemaRegistry([userAccessTokenClaimsSchema]);
 
-@Injectable()
 export class JoseAccessTokenService
   extends IdentityTokenVerifier
-  implements AccessTokenIssuer, OnModuleInit
+  implements AccessTokenIssuer, ServiceTokenIssuer, ServiceTokenAuthorizer, OnModuleInit
 {
   private readonly issuer: string;
+  private readonly serviceClients: ReadonlyMap<string, ServiceClientRegistration>;
   private readonly audience: string;
   private readonly expiresIn: number;
   private readonly privateKeyPem?: string;
@@ -86,9 +98,16 @@ export class JoseAccessTokenService
   private privateKey?: Promise<CryptoKey>;
   private publicKey?: Promise<CryptoKey>;
 
-  constructor(@Inject(APP_CONFIG) config: ApiAppConfig) {
+  constructor(
+    config: ApiAppConfig,
+    clients: readonly ServiceClientRegistration[],
+  ) {
     super();
     this.issuer = config.authentication.issuer;
+    this.serviceClients = new Map(clients.map((client) => [client.id, client]));
+    if (this.serviceClients.size !== clients.length) {
+      throw new AppConfigurationError("Service client IDs must be unique.");
+    }
     this.audience = config.authentication.audience;
     this.expiresIn = config.authentication.accessTokenTtlSeconds;
     this.privateKeyPem = config.authentication.privateKeyPem;
@@ -120,6 +139,77 @@ export class JoseAccessTokenService
       .sign(key);
 
     return { accessToken, tokenType: "Bearer", expiresIn: this.expiresIn };
+  }
+
+  async issueForClient(
+    clientId: string,
+    secret: string,
+  ): Promise<IssuedAccessToken> {
+    const client = this.serviceClients.get(clientId);
+    if (
+      !client ||
+      !timingSafeEqual(secretDigest(secret), secretDigest(client.secret))
+    ) {
+      throw new AuthenticationException();
+    }
+
+    const { SignJWT } = await import("jose");
+    const accessToken = await new SignJWT({
+      scopes: client.scopes,
+      type: IdentityType.Service,
+    })
+      .setProtectedHeader({ alg: ALGORITHM, typ: TOKEN_TYPE })
+      .setSubject(client.id)
+      .setIssuer(this.issuer)
+      .setAudience(SERVICE_TOKEN_AUDIENCE)
+      .setIssuedAt()
+      .setJti(randomUUIDv7())
+      .setExpirationTime(`${SERVICE_TOKEN_TTL_SECONDS}s`)
+      .sign(await this.getPrivateKey());
+
+    return {
+      accessToken,
+      tokenType: "Bearer",
+      expiresIn: SERVICE_TOKEN_TTL_SECONDS,
+    };
+  }
+
+  async authorize(token: string, scope: ServiceScope): Promise<void> {
+    const scopes = await this.verifyServiceToken(token);
+    if (!scopes.includes(scope)) {
+      throw new AuthorizationDeniedException("Service scope is required.");
+    }
+  }
+
+  private async verifyServiceToken(token: string): Promise<readonly unknown[]> {
+    try {
+      const { jwtVerify } = await import("jose");
+      const { payload } = await jwtVerify(token, await this.getPublicKey(), {
+        algorithms: [ALGORITHM],
+        audience: SERVICE_TOKEN_AUDIENCE,
+        issuer: this.issuer,
+        requiredClaims: ["sub", "iat", "exp", "jti"],
+        typ: TOKEN_TYPE,
+        maxTokenAge: SERVICE_TOKEN_TTL_SECONDS,
+      });
+      const client =
+        typeof payload.sub === "string"
+          ? this.serviceClients.get(payload.sub)
+          : undefined;
+      if (
+        !client ||
+        payload.type !== IdentityType.Service ||
+        !Array.isArray(payload.scopes) ||
+        !payload.scopes.every((value: unknown) =>
+          client.scopes.some((scope) => scope === value),
+        )
+      ) {
+        throw new AuthenticationException();
+      }
+      return payload.scopes;
+    } catch {
+      throw new AuthenticationException();
+    }
   }
 
   async verify(token: string): Promise<Identity> {
@@ -172,4 +262,8 @@ function requireKey(value: string | undefined, variableName: string): string {
     );
   }
   return value;
+}
+
+function secretDigest(secret: string): Buffer {
+  return createHash("sha256").update(secret, "utf8").digest();
 }

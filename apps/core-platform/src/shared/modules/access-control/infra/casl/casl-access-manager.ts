@@ -27,6 +27,7 @@ const SERVICE_SCOPE_PERMISSIONS: Readonly<
   Record<ServiceScope, readonly Permission[]>
 > = {
   [ServiceScope.RouteAnalysisRead]: [Permission.RouteRead],
+  [ServiceScope.RecommendationAnalysisRead]: [],
 };
 
 @Injectable()

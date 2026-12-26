@@ -4,15 +4,145 @@ version = "0.1.0"
 description = "AI-powered operational assistance for the Logistics Decision Intelligence Platform."
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
-dependencies = []
+classifiers = ["Private :: Do Not Upload"]
+# Every package imported directly is declared, even when another one pulls it in.
+dependencies = [
+    "aio-pika>=9.6,<10",
+    "grpcio>=1.86,<2",
+    "httpx>=0.29,<1",
+    "jsonschema[format]>=4.26,<5",
+    "langchain-core>=1.9,<2",
+    "langchain-openai>=1.8,<2",
+    "openai>=3.68,<4",
+    "protobuf>=7.37,<8",
+    "psycopg[binary]>=3.3,<4",
+    "psycopg-pool>=3.3,<4",
+    "pydantic>=2.14,<3",
+    "pydantic-settings>=2.16,<3",
+]
+
+[project.scripts]
+ai-platform = "ai_platform.main:main"
+ai-platform-migrate = "ai_platform.cli.database_migrations:main"
 
 [build-system]
 requires = ["uv_build>=0.11.23,<0.12"]
 build-backend = "uv_build"
 
+[tool.uv.build-backend]
+# Tests sit beside the code they cover and stay out of the installed package.
+wheel-exclude = ["*_test.py"]
+
 [dependency-groups]
 dev = [
-    "grpcio-tools>=1.86,<2",
+    "httpx2>=2.18,<3", # OpenAI SDK errors wrap httpx2 requests in tests.
+    "import-linter>=2.18,<3",
+    "mypy>=1.20,<2",
+    "pytest>=9.2,<10",
+    "pytest-asyncio>=1.5,<2",
     "ruff>=0.15,<0.16",
+    "types-grpcio>=1.86,<2",
+    "types-jsonschema>=4.26,<5",
+    "types-protobuf>=7.37,<8",
 ]
 
+[tool.pytest.ini_options]
+testpaths = ["src", "tests"]
+python_files = ["*_test.py"]
+# build/grpc holds the generated bindings; tests/ makes `support` importable.
+pythonpath = ["build/grpc", "tests"]
+addopts = ["--strict-markers", "--import-mode=importlib"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "database: needs AI_TEST_DATABASE_URL pointing at an empty AI database",
+]
+
+[tool.ruff]
+extend-exclude = ["build"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "N", "UP", "B", "A", "C4", "SIM", "RET", "PIE", "PT",
+    "ASYNC", "S", "ANN", "TID", "TC", "PTH", "RUF", "PL", "LOG", "G",
+]
+ignore = [
+    "E501",    # The formatter owns line length; long import paths stay whole.
+    "PLR0913", # Composition roots and adapters take explicit collaborators.
+    "PLR2004", # Protocol status codes read better inline than as constants.
+]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "ANN", "PLR2004"]
+"src/**/*_test.py" = ["S101", "S105", "S106", "ANN", "PLR2004"]
+
+[tool.mypy]
+strict = true
+mypy_path = ["build/grpc", "tests"]
+warn_unreachable = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+# Generated stubs use bare generics that strict mode rejects.
+module = ["decision_intelligence.*", "operational_workspace.*", "shared.v1.*"]
+ignore_errors = true
+
+[tool.importlinter]
+root_package = "ai_platform"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers point inward: composition -> infra -> app -> domain"
+type = "layers"
+containers = [
+    "ai_platform.shared",
+    "ai_platform.bounded_contexts.*.modules.*",
+]
+layers = ["(composition)", "infra", "app", "domain"]
+
+[[tool.importlinter.contracts]]
+name = "Application and Domain do not depend on any Infrastructure"
+type = "forbidden"
+source_modules = [
+    "ai_platform.shared.app",
+    "ai_platform.shared.domain",
+    "ai_platform.bounded_contexts.*.modules.*.app",
+    "ai_platform.bounded_contexts.*.modules.*.domain",
+]
+forbidden_modules = [
+    "ai_platform.shared.infra",
+    "ai_platform.bounded_contexts.*.modules.*.infra",
+    "ai_platform.composition",
+    "aio_pika",
+    "grpc",
+    "httpx",
+    "jsonschema",
+    "langchain_core",
+    "langchain_openai",
+    "openai",
+    "psycopg",
+    "psycopg_pool",
+    "pydantic",
+    "pydantic_settings",
+]
+
+[[tool.importlinter.contracts]]
+name = "Shared code does not depend on bounded contexts or process roots"
+type = "forbidden"
+source_modules = ["ai_platform.shared"]
+forbidden_modules = [
+    "ai_platform.bounded_contexts",
+    "ai_platform.composition",
+    "ai_platform.cli",
+    "ai_platform.main",
+]
+
+[[tool.importlinter.contracts]]
+name = "Persistence does not depend on messaging"
+type = "forbidden"
+source_modules = ["ai_platform.shared.infra.persistence"]
+forbidden_modules = ["ai_platform.shared.infra.messaging"]

@@ -3,6 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "grpc:generate": "mkdir -p build/grpc && find ../../packages/grpc-contracts/proto -type f -name '*.proto' -exec uv run --locked python -m grpc_tools.protoc -I../../packages/grpc-contracts/proto --python_out=build/grpc --pyi_out=build/grpc --grpc_python_out=build/grpc {} +"
+    "grpc:generate": "buf generate ../../packages/grpc-contracts --template buf.gen.yaml",
+    "lint": "uv run --locked ruff check && uv run --locked ruff format --check && uv run --locked lint-imports",
+    "typecheck": "uv run --locked mypy src tests",
+    "test": "uv run --locked pytest"
+  },
+  "devDependencies": {
+    "@bufbuild/buf": "1.72.0",
+    "@logistics-decision-intelligence/grpc-contracts": "workspace:*"
   }
 }

@@ -1,5 +1,14 @@
 name: logistics-platform
 
+x-rabbitmq-url: &rabbitmq-url amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+
+x-core-platform-connections: &core-platform-connections
+  DATABASE_URL: postgres://${CORE_POSTGRES_USER}:${CORE_POSTGRES_PASSWORD}@core-platform-postgres:5432/${CORE_POSTGRES_DB}
+  RABBITMQ_URL: *rabbitmq-url
+
+x-ai-platform-database: &ai-platform-database
+  DATABASE_URL: postgresql://${AI_POSTGRES_USER}:${AI_POSTGRES_PASSWORD}@ai-platform-postgres:5432/${AI_POSTGRES_DB}
+
 x-core-platform-development: &core-platform-development
   build:
     context: ../..
@@ -10,7 +19,7 @@ x-core-platform-development: &core-platform-development
   depends_on:
     core-platform-migrations:
       condition: service_completed_successfully
-    postgres:
+    core-platform-postgres:
       condition: service_healthy
     rabbitmq:
       condition: service_healthy
@@ -100,6 +109,14 @@ x-core-platform-development: &core-platform-development
       - action: rebuild
         path: ../../.dockerignore
 
+x-ai-platform-development: &ai-platform-development
+  build:
+    context: ../..
+    dockerfile: apps/ai-platform/Dockerfile
+  env_file:
+    - ../../apps/ai-platform/.env
+  init: true
+
 services:
   core-platform-migrations:
     build:
@@ -113,8 +130,9 @@ services:
       - db:migrate:dev
     env_file:
       - ../../apps/core-platform/.env
+    environment: *core-platform-connections
     depends_on:
-      postgres:
+      core-platform-postgres:
         condition: service_healthy
     init: true
     restart: "no"
@@ -122,10 +140,11 @@ services:
   core-platform-api:
     <<: *core-platform-development
     environment:
+      <<: *core-platform-connections
       PROCESS_ROLE: api
     ports:
-      - "127.0.0.1:${PORT}:3000"
-      - "127.0.0.1:${GRPC_PORT:-50051}:50051"
+      - "127.0.0.1:${CORE_HTTP_PORT}:3000"
+      - "127.0.0.1:${CORE_GRPC_PORT}:50051"
     healthcheck:
       test:
         - CMD
@@ -141,23 +160,36 @@ services:
   core-platform-background-processing:
     <<: *core-platform-development
     environment:
+      <<: *core-platform-connections
       PROCESS_ROLE: worker
+      VROOM_URL: http://vroom:3000
+      OSRM_URL: http://osrm:5000
     depends_on:
-      - vroom
-      - osrm
+      core-platform-migrations:
+        condition: service_completed_successfully
+      core-platform-postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      vroom:
+        condition: service_started
+      osrm:
+        condition: service_started
 
-  postgres:
+  core-platform-postgres:
     image: postgres:18
-    env_file:
-      - ../../apps/core-platform/.env
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${CORE_POSTGRES_DB}
+      POSTGRES_USER: ${CORE_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${CORE_POSTGRES_PASSWORD}
     ports:
-      - "127.0.0.1:${POSTGRES_PORT}:5432"
+      - "127.0.0.1:${CORE_POSTGRES_PORT}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
+    networks:
+      default:
+        aliases:
+          - postgres
     healthcheck:
       test:
         - CMD-SHELL
@@ -167,6 +199,64 @@ services:
       retries: 5
       start_period: 30s
     restart: unless-stopped
+
+  ai-platform-postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${AI_POSTGRES_DB}
+      POSTGRES_USER: ${AI_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${AI_POSTGRES_PASSWORD}
+    volumes:
+      - ai-platform-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  ai-platform-migrations:
+    <<: *ai-platform-development
+    entrypoint: [".venv/bin/ai-platform-migrate"]
+    environment: *ai-platform-database
+    depends_on:
+      ai-platform-postgres:
+        condition: service_healthy
+
+  ai-platform-background-processing:
+    <<: *ai-platform-development
+    environment:
+      <<: *ai-platform-database
+      PROCESS_ROLE: worker
+      RABBITMQ_URL: *rabbitmq-url
+      CORE_SERVICE_TOKEN_URL: http://core-platform-api:3000/api/v1/auth/service-tokens
+      CORE_GRPC_TARGET: core-platform-api:50051
+    restart: unless-stopped
+    develop:
+      watch:
+        - action: rebuild
+          path: ../../apps/ai-platform
+          ignore:
+            - .env
+            - .venv/
+            - .pytest_cache/
+            - .ruff_cache/
+            - build/
+            - dist/
+            - "**/__pycache__/"
+            - db/
+            - tests/
+            - "**/*_test.py"
+        - action: rebuild
+          path: ../../packages/grpc-contracts/proto
+        - action: rebuild
+          path: ../../packages/integration-event-contracts/schemas
+    depends_on:
+      ai-platform-migrations:
+        condition: service_completed_successfully
+      core-platform-api:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
 
   rabbitmq:
     image: rabbitmq:4.3.4-management
@@ -209,5 +299,6 @@ services:
 
 volumes:
   postgres-data:
+  ai-platform-postgres-data:
   rabbitmq-data:
   osrm-data:

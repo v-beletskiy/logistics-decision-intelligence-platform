@@ -50,6 +50,9 @@ export const appConfigSchema = {
       properties: {
         host: { type: "string", minLength: 1 },
         port,
+        tlsCertPath: { type: "string", minLength: 1 },
+        tlsKeyPath: { type: "string", minLength: 1 },
+        allowInsecureServiceAuth: { type: "boolean" },
       },
     },
     authentication: {
@@ -67,6 +70,7 @@ export const appConfigSchema = {
         audience: { type: "string", minLength: 1, maxLength: 512 },
         accessTokenTtlSeconds: { ...positiveInteger, maximum: 86_400 },
         privateKeyBase64: base64EncodedTextSchemaRef,
+        aiServiceClientSecret: { type: "string", minLength: 32, maxLength: 512 },
         publicKeyBase64: base64EncodedTextSchemaRef,
       },
     },

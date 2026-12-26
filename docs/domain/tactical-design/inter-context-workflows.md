@@ -26,14 +26,16 @@ Decision Intelligence
         │ recommendationAnalysisRequestedV1
         ▼
 AI Platform
-        │ gRPC RecommendationAnalysis context query
+        │ gRPC recommendation and route context reads
+        │ Generate and persist recommendationAnalysisCompletedV2
         ▼
-Decision Intelligence
+Decision Intelligence attaches the analysis
 ```
 
-The outbound request and synchronous context query are implemented. Consumption
-of `recommendationAnalysisCompletedV1` and attachment of the analysis remain
-future work and are not wired into composition.
+The AI writes the completed
+event to its outbox.
+Decision Intelligence correlates the completion using the original request's
+event ID and checks that the recommendation can still receive analysis.
 
 ## Recommendation Acceptance
 

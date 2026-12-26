@@ -4,6 +4,7 @@ import {
   RouteAnalysisService,
   type RouteAnalysisServer,
 } from "../../../../../../shared/infra/grpc/generated/operational_workspace/v1/route_analysis_service.js";
+import { ServiceScope } from "../../../../../../shared/modules/access-control/app/scopes/service-scope.enum.js";
 import { GrpcServiceRegistry } from "../../../../../../shared/infra/grpc/grpc-service-registry.js";
 import { GetRouteAnalysisContextHandler } from "../../app/queries/get-route-analysis-context/get-route-analysis-context.handler.js";
 import { GetRouteAnalysisContextQuery } from "../../app/queries/get-route-analysis-context/get-route-analysis-context.query.js";
@@ -32,6 +33,6 @@ export class RouteAnalysisGrpcController implements OnModuleInit {
   };
 
   onModuleInit(): void {
-    this.registry.register(RouteAnalysisService, this.handlers);
+    this.registry.register(RouteAnalysisService, this.handlers, ServiceScope.RouteAnalysisRead);
   }
 }

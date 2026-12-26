@@ -1,6 +1,6 @@
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ConfirmChannel } from "amqplib";
+import type { ConfirmChannel, Message } from "amqplib";
 import {
   integrationEventId,
   type IntegrationEventId,
@@ -46,6 +46,7 @@ test("claims consecutive PostgreSQL batches and confirms each RabbitMQ batch onc
       },
     }),
     topologyProvisioner(),
+    new Set(),
   );
 
   const result = await publisher.publishPending();
@@ -97,6 +98,7 @@ test("reschedules the claimed batch and stops draining when confirms fail", asyn
       },
     }),
     topologyProvisioner(),
+    new Set(),
   );
 
   await assert.rejects(publisher.publishPending(), /broker channel closed/);
@@ -134,6 +136,7 @@ test("continues immediately when a bounded drain ends with a full batch", async 
       waitForConfirms: async () => undefined,
     }),
     topologyProvisioner(),
+    new Set(),
   );
 
   publisher.onModuleInit();
@@ -144,6 +147,51 @@ test("continues immediately when a bounded drain ends with a full batch", async 
   }
 
   assert.equal(loads, 2);
+});
+
+test("retries an unrouted mandatory event without retrying routed events", async () => {
+  const mandatoryType = "test.required.v1";
+  const request = claim("event-1");
+  const ordinary = claim("event-2");
+  const pages = [[{
+    ...request,
+    event: { ...request.event, type: mandatoryType },
+  }, ordinary]];
+  const marked: string[] = [];
+  const rescheduled: string[] = [];
+  let onReturn: ((message: Message) => void) | undefined;
+  const broker: RabbitMqConnection = {
+    createConfirmChannel: async () => ({
+      on: (name: string, handler: (message: Message) => void) => {
+        if (name === "return") onReturn = handler;
+      },
+      off: () => { onReturn = undefined; },
+      once: () => undefined,
+      publish: (_exchange: string, _key: string, _body: Buffer, options: { mandatory: boolean }) => {
+        if (options.mandatory) {
+          onReturn?.({ properties: { messageId: request.event.id } } as Message);
+        }
+        return true;
+      },
+      waitForConfirms: async () => undefined,
+    } as unknown as ConfirmChannel),
+  } as RabbitMqConnection;
+  const publisher = new RabbitMqOutboxPublisher(
+    config(),
+    {
+      claimPendingBatch: async () => pages.shift() ?? [],
+      markPublished: async (id: string) => { marked.push(id); return true; },
+      reschedule: async (id: string) => { rescheduled.push(id); return true; },
+    } as unknown as OutboxStore,
+    broker,
+    topologyProvisioner(),
+    new Set([mandatoryType]),
+  );
+
+  await publisher.publishPending();
+
+  assert.deepEqual(marked, [ordinary.event.id]);
+  assert.deepEqual(rescheduled, [request.event.id]);
 });
 
 function config(outboxMaxBatchesPerDrain = 10): AppConfig {
@@ -189,6 +237,7 @@ function connection(
     ...channel,
     close: async () => undefined,
     on: () => completeChannel,
+    off: () => completeChannel,
     once: () => completeChannel,
   } as unknown as ConfirmChannel;
   return {

@@ -53,11 +53,16 @@ interface BaseAppConfig {
 export interface ApiAppConfig extends BaseAppConfig {
   readonly processRole: typeof API_PROCESS_ROLE;
   readonly http: { readonly host: string; readonly port: number };
-  readonly grpc: { readonly host: string; readonly port: number };
+  readonly grpc: {
+    readonly host: string;
+    readonly port: number;
+    readonly tls?: { readonly certPath: string; readonly keyPath: string };
+  };
   readonly authentication: {
     readonly issuer: string;
     readonly audience: string;
     readonly accessTokenTtlSeconds: number;
+    readonly aiServiceClientSecret?: string;
     readonly privateKeyPem: string;
     readonly publicKeyPem: string;
   };
@@ -132,13 +137,32 @@ export function createAppConfig(
 
   if (processRole === API_PROCESS_ROLE) {
     assertApiConfigSections(config);
+    const { aiServiceClientSecret } = config.authentication;
+    const { host, port, tlsCertPath, tlsKeyPath, allowInsecureServiceAuth } =
+      config.grpc;
+    const tls =
+      tlsCertPath && tlsKeyPath
+        ? { certPath: tlsCertPath, keyPath: tlsKeyPath }
+        : undefined;
+    if (
+      !tls &&
+      (tlsCertPath ||
+        tlsKeyPath ||
+        (aiServiceClientSecret && !allowInsecureServiceAuth))
+    ) {
+      throw new AppConfigurationError(
+        "Configure gRPC TLS certificate and key for service authentication.",
+      );
+    }
+
     return {
       ...base,
       processRole,
       http: config.http,
-      grpc: config.grpc,
+      grpc: { host, port, tls },
       authentication: {
         issuer: config.authentication.issuer,
+        aiServiceClientSecret,
         audience: config.authentication.audience,
         accessTokenTtlSeconds: config.authentication.accessTokenTtlSeconds,
         privateKeyPem: decodeBase64EncodedText(
@@ -213,6 +237,9 @@ function rawAppConfig(
           grpc: {
             host: environment.GRPC_HOST ?? "0.0.0.0",
             port: environment.GRPC_PORT ?? 50_051,
+            tlsCertPath: environment.GRPC_TLS_CERT_PATH,
+            tlsKeyPath: environment.GRPC_TLS_KEY_PATH,
+            allowInsecureServiceAuth: environment.GRPC_ALLOW_INSECURE_SERVICE_AUTH,
           },
           authentication: {
             issuer: environment.JWT_ISSUER ?? "logistics-decision-intelligence",
@@ -220,6 +247,7 @@ function rawAppConfig(
             accessTokenTtlSeconds:
               environment.JWT_ACCESS_TOKEN_TTL_SECONDS ?? 900,
             privateKeyBase64: environment.JWT_PRIVATE_KEY,
+            aiServiceClientSecret: environment.AI_SERVICE_CLIENT_SECRET || undefined,
             publicKeyBase64: environment.JWT_PUBLIC_KEY,
           },
         }

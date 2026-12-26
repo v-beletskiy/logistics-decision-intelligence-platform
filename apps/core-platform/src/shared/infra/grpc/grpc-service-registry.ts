@@ -4,7 +4,10 @@ import type {
 } from "@grpc/grpc-js";
 import { Injectable } from "@nestjs/common";
 
+import type { ServiceScope } from "../../modules/access-control/app/scopes/service-scope.enum.js";
+
 export interface GrpcServiceRegistration {
+  readonly scope: ServiceScope;
   readonly service: ServiceDefinition;
   readonly implementation: UntypedServiceImplementation;
 }
@@ -17,8 +20,9 @@ export class GrpcServiceRegistry {
   register(
     service: ServiceDefinition,
     implementation: UntypedServiceImplementation,
+    scope: ServiceScope,
   ): void {
-    this.registrations.push({ service, implementation });
+    this.registrations.push({ service, implementation, scope });
   }
 
   getAll(): readonly GrpcServiceRegistration[] {
