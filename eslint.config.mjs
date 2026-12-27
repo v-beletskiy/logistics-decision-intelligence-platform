@@ -1,9 +1,20 @@
+import { join } from "node:path";
+
 import eslint from "@eslint/js";
+import boundaries from "eslint-plugin-boundaries";
+import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
+
+const webAppRoot = join(import.meta.dirname, "apps/web-app");
 
 export default tseslint.config(
   {
-    ignores: ["**/dist/**", "**/node_modules/**"],
+    ignores: [
+      "**/dist/**",
+      "**/storybook-static/**",
+      "**/node_modules/**",
+      "apps/web-app/src/routeTree.gen.ts",
+    ],
   },
   eslint.configs.recommended,
   tseslint.configs.recommended,
@@ -51,6 +62,60 @@ export default tseslint.config(
               group: ["**/app/**", "**/infra/**", "**/public-api/**"],
               message:
                 "Domain code must not depend on application, infrastructure, or public transport contracts.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["apps/web-app/src/**/*.{ts,tsx}"],
+    extends: [reactHooks.configs.flat.recommended],
+    plugins: { boundaries },
+    settings: {
+      "boundaries/root-path": webAppRoot,
+      "boundaries/elements": [
+        { type: "feature", pattern: "src/features/*", capture: ["name"] },
+        { type: "shared-domain", pattern: "src/shared/domain" },
+        { type: "shared", pattern: "src/shared/*" },
+        { type: "routes", pattern: "src/routes" },
+        { type: "app", pattern: "src/app" },
+      ],
+      "import/resolver": {
+        typescript: { project: `${webAppRoot}/tsconfig.json` },
+      },
+    },
+    rules: {
+      "boundaries/dependencies": [
+        "error",
+        {
+          default: "allow",
+          policies: [
+            {
+              from: { element: { type: "feature" } },
+              disallow: {
+                to: { element: { types: ["feature", "routes", "app"] } },
+              },
+              message:
+                "Features must not import each other, routes, or app wiring. Move shared code to src/shared.",
+            },
+            {
+              from: { element: { type: "shared-domain" } },
+              disallow: {
+                to: { element: { types: ["feature", "routes", "app"] } },
+              },
+              message: "Shared domain components must not depend on features.",
+            },
+            {
+              from: { element: { type: "shared" } },
+              disallow: {
+                to: {
+                  element: {
+                    types: ["shared-domain", "feature", "routes", "app"],
+                  },
+                },
+              },
+              message: "Generic shared code must not know about logistics.",
             },
           ],
         },

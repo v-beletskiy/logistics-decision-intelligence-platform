@@ -86,6 +86,9 @@ reloads `env_file`.
 an organization-owned domain in deployed environments and keep the value stable
 across environments once contracts are published.
 
+The [Web App](apps/web-app/README.md) runs outside Compose. After `pnpm install`,
+start it with `pnpm web-app:dev`.
+
 ### Local authentication
 
 Core Platform signs short-lived access tokens with ES256. Generate a local key

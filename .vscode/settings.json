@@ -4,5 +4,7 @@
     "apps/ai-platform/src",
     "apps/ai-platform/build/grpc",
     "apps/ai-platform/tests"
-  ]
+  ],
+  // The built-in CSS validator does not know Tailwind's @theme and @apply.
+  "css.lint.unknownAtRules": "ignore"
 }
