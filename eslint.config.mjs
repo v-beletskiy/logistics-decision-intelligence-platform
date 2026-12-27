@@ -20,6 +20,7 @@ export default tseslint.config(
   tseslint.configs.recommended,
   {
     rules: {
+      "no-nested-ternary": "error",
       "@typescript-eslint/no-empty-object-type": "off",
       "@typescript-eslint/no-unused-vars": [
         "error",
@@ -62,6 +63,33 @@ export default tseslint.config(
               group: ["**/app/**", "**/infra/**", "**/public-api/**"],
               message:
                 "Domain code must not depend on application, infrastructure, or public transport contracts.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["apps/web-app/src/features/*/domain/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "react",
+                "react-dom",
+                "@tanstack/*",
+                "@/shared/api/**",
+                "@/shared/ui/**",
+                "**/components/**",
+                "**/queries/**",
+                "**/hooks/**",
+                "**/pages/**",
+              ],
+              message:
+                "Feature domain code must stay plain TypeScript, without React, queries, components, or pages.",
             },
           ],
         },

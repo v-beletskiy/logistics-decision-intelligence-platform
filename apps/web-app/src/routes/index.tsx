@@ -1,12 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-export const Route = createFileRoute("/")({ component: DecisionInboxPage });
+import { DecisionInboxPage } from "@/features/decision-inbox/pages/decision-inbox-page/decision-inbox-page";
 
-function DecisionInboxPage() {
-  return (
-    <>
-      <h1 className="text-xl font-semibold">Decision inbox</h1>
-      <p className="text-muted-foreground">This screen is not built yet.</p>
-    </>
-  );
-}
+export const Route = createFileRoute("/")({ component: DecisionInboxPage });

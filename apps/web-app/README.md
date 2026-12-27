@@ -26,7 +26,7 @@ src/
 ├── main.tsx         # entry point
 ├── app/             # router, query client, design tokens
 ├── routes/          # file-based routes; compose features, hold no logic
-├── features/<name>/ # one user capability: its screens, queries, components
+├── features/<name>/ # one user capability: its pages, components, queries, rules
 ├── mocks/           # mocked Core Platform endpoints
 ├── testing/         # test setup
 └── shared/
@@ -42,8 +42,7 @@ helper, it moves with them into a folder of the same name, like
 `shared/ui/button/`. Import the file directly; there are no `index.ts` barrels.
 Files in `routes/` stay flat because their paths define the URLs.
 
-Create a directory when it has real code. `features/` and `shared/domain/` do
-not exist yet.
+Create a directory when it has real code. `shared/domain/` does not exist yet.
 
 Imports go one way: `routes` → `features` → `shared/domain` → `shared/ui`.
 Features never import each other. ESLint enforces this.
@@ -54,10 +53,26 @@ component starts in its feature and moves there when a second feature needs it.
 `src/routeTree.gen.ts` is generated from `src/routes` by the dev server and the
 build. Commit it.
 
+### Inside a feature
+
+```text
+features/decision-inbox/
+├── pages/      # what a route renders, one per URL
+├── components/ # parts of the pages
+├── queries/    # reads from and writes to Core Platform
+└── domain/     # types and rules in plain TypeScript
+```
+
+Add `hooks/` when a feature needs one. Use hooks for React concerns, such as
+state, effects, or combining queries. Write business rules as plain functions in
+`domain/`, so they run and test without React. ESLint stops `domain/` from
+importing React, queries, components, or pages.
+
 ## Styling
 
-Design tokens are CSS variables in `src/app/styles.css`. Tailwind's default
-palette is removed, so use semantic classes such as `bg-card` and
-`text-muted-foreground`. `components.json` configures the shadcn/ui CLI to add
-components to `shared/ui`. Move a component into its own folder when
-you add its story or test.
+Design tokens are CSS variables in `src/app/styles.css`. The Foundations stories
+in Storybook show them. Tailwind's default palette is removed, so use semantic
+classes such as `bg-card` and `text-muted-foreground`.
+
+`components.json` configures the shadcn/ui CLI to add components to `shared/ui`.
+Move a component into its own folder when you add its story or test.
