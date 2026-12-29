@@ -2,6 +2,7 @@ import { http, HttpResponse } from "msw/http";
 import { expect, it } from "vitest";
 
 import { server } from "@/mocks/server";
+import { signIn } from "@/testing/render-app";
 
 import { apiRequest } from "./api-client";
 
@@ -68,4 +69,35 @@ it("reports the status when a failure is not a problem document", async () => {
     code: undefined,
     message: "The request failed with status 502.",
   });
+});
+
+it("sends the signed-in user's token", async () => {
+  let authorization: string | null = null;
+  server.use(
+    http.get("*/api/v1/routes", ({ request }) => {
+      authorization = request.headers.get("authorization");
+      return HttpResponse.json({ items: [] });
+    }),
+  );
+  signIn();
+
+  await apiRequest("/routes");
+
+  expect(authorization).toBe("Bearer test-token");
+});
+
+it("sends query parameters and leaves out undefined ones", async () => {
+  let search = "";
+  server.use(
+    http.get("*/api/v1/drivers", ({ request }) => {
+      ({ search } = new URL(request.url));
+      return HttpResponse.json({ items: [] });
+    }),
+  );
+
+  await apiRequest("/drivers", {
+    params: { status: undefined, lastNamePrefix: "O'Neil & Co", pageSize: 100 },
+  });
+
+  expect(search).toBe("?lastNamePrefix=O%27Neil+%26+Co&pageSize=100");
 });

@@ -11,6 +11,7 @@ const surfaces = [
   ["background", "bg-background"],
   ["card", "bg-card"],
   ["muted", "bg-muted"],
+  ["secondary", "bg-secondary"],
   ["accent", "bg-accent"],
   ["border", "bg-border"],
   ["input", "bg-input"],
@@ -66,9 +67,9 @@ export const RadiusAndShadow: Story = {
     <div className="grid grid-cols-4 gap-6">
       <div className="rounded-xl border bg-card p-6">Card: xl, no shadow</div>
       <div className="rounded-full bg-card p-6 shadow-sm">
-        Control: full, sm
+        Map marker: full, sm
       </div>
-      <div className="rounded-md bg-card p-6 shadow-md">Menu: md, md</div>
+      <div className="rounded-lg bg-card p-6 shadow-md">Popup: lg, md</div>
       <div className="rounded-xl bg-card p-6 shadow-lg">Dialog: xl, lg</div>
     </div>
   ),

@@ -1,6 +1,7 @@
 import { join } from "node:path";
 
 import eslint from "@eslint/js";
+import tanstackQuery from "@tanstack/eslint-plugin-query";
 import boundaries from "eslint-plugin-boundaries";
 import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
@@ -81,10 +82,10 @@ export default tseslint.config(
                 "react",
                 "react-dom",
                 "@tanstack/*",
-                "@/shared/api/**",
                 "@/shared/ui/**",
                 "**/components/**",
-                "**/queries/**",
+                "**/api/**",
+                "**/*-queries",
                 "**/hooks/**",
                 "**/pages/**",
               ],
@@ -98,7 +99,25 @@ export default tseslint.config(
   },
   {
     files: ["apps/web-app/src/**/*.{ts,tsx}"],
-    extends: [reactHooks.configs.flat.recommended],
+    ignores: ["apps/web-app/src/shared/ui/map-view/**"],
+    rules: {
+      // Unlike `no-restricted-imports`, this also covers `import()`.
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            ":matches(ImportDeclaration, ImportExpression)[source.value=/^maplibre-gl/]",
+          message: "Use MapView, so that the map library stays replaceable.",
+        },
+      ],
+    },
+  },
+  {
+    files: ["apps/web-app/src/**/*.{ts,tsx}"],
+    extends: [
+      reactHooks.configs.flat.recommended,
+      tanstackQuery.configs["flat/recommended-strict"],
+    ],
     plugins: { boundaries },
     settings: {
       "boundaries/root-path": webAppRoot,

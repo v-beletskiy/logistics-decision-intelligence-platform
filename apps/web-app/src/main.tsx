@@ -16,7 +16,14 @@ async function enableApiMocking(): Promise<void> {
     import("virtual:msw"),
     import("@/mocks/handlers"),
   ]);
-  network.configure({ handlers });
+  network.configure({
+    handlers,
+    // Page loads and map tiles are not mocked, so only report missing endpoints.
+    onUnhandledFrame({ frame, defaults }) {
+      const { request } = frame.data as { readonly request?: Request };
+      if (request?.url.includes("/api/")) defaults.warn();
+    },
+  });
   await network.enable();
 }
 

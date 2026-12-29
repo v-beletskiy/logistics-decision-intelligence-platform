@@ -26,13 +26,16 @@
   /* Outlines form controls, so it needs 3:1 contrast. */
   --input: oklch(0.638 0.018 259);
   --ring: oklch(0.604 0.182 261);
+  --scrollbar: oklch(0.78 0.012 259);
 
   --primary: oklch(0.55 0.187 260.5);
   --primary-foreground: oklch(1 0 0);
-  --secondary: var(--muted);
+  --primary-hover: oklch(0.49 0.18 260.5);
+  --secondary: oklch(0.935 0.006 260);
   --secondary-foreground: var(--foreground);
+  --secondary-hover: oklch(0.905 0.008 260);
   /* Hovered and selected rows and menu items. */
-  --accent: oklch(0.979 0.008 271);
+  --accent: oklch(0.974 0.01 265);
   --accent-foreground: var(--foreground);
 
   --success: oklch(0.843 0.057 168);
@@ -72,8 +75,10 @@
   --color-ring: var(--ring);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary-hover: var(--secondary-hover);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-success: var(--success);
@@ -92,13 +97,16 @@
   --text-sm: 0.8125rem;
   --text-sm--line-height: 1.25rem;
 
-  /* Controls use `full`, menus and inputs `md`, cards `xl`. */
+  /* Buttons use `full`, fields `md`, popups `lg` with `sm` items, cards `xl`. */
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) + 4px);
-  --radius-xl: 1.5rem;
+  --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: 1.25rem;
 
-  /* `sm` lifts buttons, `md` menus and `lg` dialogs. Cards have a border only. */
+  /*
+   * Only things that float have a shadow: `sm` map markers, `md` menus and `lg`
+   * dialogs. Buttons are flat, and cards have a border only.
+   */
   --shadow-sm:
     0 1px 2px oklch(0.161 0.011 249 / 0.05),
     0 6px 16px oklch(0.161 0.011 249 / 0.06);
@@ -108,6 +116,15 @@
   --shadow-lg:
     0 4px 8px oklch(0.161 0.011 249 / 0.05),
     0 24px 56px oklch(0.161 0.011 249 / 0.16);
+
+  /* How dropdowns and calendars open. */
+  --animate-popup: popup 150ms ease-out;
+  @keyframes popup {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+  }
 }
 
 @layer base {
@@ -117,10 +134,54 @@
     border-color: var(--border);
   }
 
+  html {
+    /* Keeps the page width the same with and without a scrollbar. */
+    scrollbar-gutter: stable;
+    /* No track, so only the thumb comes and goes between short and long pages. */
+    scrollbar-color: var(--scrollbar) transparent;
+  }
+
   body {
     background: var(--background);
     color: var(--foreground);
     font-size: var(--text-sm);
     line-height: var(--text-sm--line-height);
+  }
+
+  /* Open popups lock scrolling. The page already keeps room for the scrollbar. */
+  body[data-scroll-locked] {
+    margin-right: 0 !important;
+  }
+
+  /* An overlay cannot cover that room, so dim it like the page behind a dialog. */
+  html:has([data-dialog-overlay]) {
+    background: color-mix(in srgb, black 40%, var(--background));
+  }
+
+  /* Tailwind keeps the browser's arrow cursor on buttons. */
+  button:not(:disabled, [aria-disabled="true"]),
+  label:has(input[type="checkbox"]:not(:disabled)) {
+    cursor: pointer;
+  }
+
+  /*
+   * Clicking or dragging across controls and headings must not highlight them.
+   * Data such as references and addresses stays selectable, so it can be copied.
+   */
+  button,
+  label,
+  legend,
+  nav,
+  th {
+    @apply select-none;
+  }
+
+  a,
+  button,
+  input,
+  label,
+  tr {
+    transition: 150ms ease-out;
+    transition-property: color, background-color, border-color, box-shadow;
   }
 }

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  formatChange,
   formatDateTime,
   formatDistance,
   formatDuration,
   formatRelativeTime,
+  formatDateTimeRange,
 } from "./format";
 
 const now = new Date(2026, 11, 27, 16, 0);
@@ -27,12 +27,6 @@ it.each([
   expect(formatDuration(seconds)).toBe(expected);
 });
 
-it("describes a change in words", () => {
-  expect(formatChange(-44, formatDistance)).toBe("44 km less");
-  expect(formatChange(180, formatDuration)).toBe("3 min more");
-  expect(formatChange(-10, formatDuration)).toBe("No change");
-});
-
 describe("formatDateTime", () => {
   it.each([
     [at(27, 19, 30), "Today, 19:30"],
@@ -51,4 +45,29 @@ it.each([
   [at(29, 16), "in 2 days"],
 ])("formats %s relative to now as %s", (date, expected) => {
   expect(formatRelativeTime(date, now)).toBe(expected);
+});
+
+it.each([
+  [at(28, 8), at(28, 12), "Tomorrow, 08:00–12:00"],
+  [at(27, 22), at(28, 1, 30), "Today, 22:00–tomorrow, 01:30"],
+])("names the second day only when it differs", (start, end, expected) => {
+  const window = { start: start.toISOString(), end: end.toISOString() };
+  expect(formatDateTimeRange(window, now)).toBe(expected);
+});
+
+it.each([
+  [at(28, 8), "tomorrow, 08:00"],
+  [at(29, 8), "Tue 29 Dec, 08:00"],
+])("writes %s as %s in a sentence", (date, expected) => {
+  expect(formatDateTime(date, now, { midSentence: true })).toBe(expected);
+});
+
+it("writes a period in a sentence", () => {
+  const window = {
+    start: at(28, 8).toISOString(),
+    end: at(28, 12).toISOString(),
+  };
+  expect(formatDateTimeRange(window, now, { midSentence: true })).toBe(
+    "tomorrow, 08:00–12:00",
+  );
 });
