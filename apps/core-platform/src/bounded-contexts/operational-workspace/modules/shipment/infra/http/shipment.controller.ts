@@ -1,11 +1,13 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
   Post,
   Put,
+  Query,
 } from "@nestjs/common";
 
 import { CurrentUseCaseContext } from "../../../../../../shared/modules/access-control/infra/authentication/current-use-case-context.decorator.js";
@@ -20,9 +22,13 @@ import { CreateShipmentCommand } from "../../app/commands/create-shipment/create
 import { CreateShipmentHandler } from "../../app/commands/create-shipment/create-shipment.handler.js";
 import { UpdateShipmentDetailsCommand } from "../../app/commands/update-shipment-details/update-shipment-details.command.js";
 import { UpdateShipmentDetailsHandler } from "../../app/commands/update-shipment-details/update-shipment-details.handler.js";
+import { SearchShipmentsHandler } from "../../app/queries/search-shipments/search-shipments.handler.js";
+import { SearchShipmentsQuery } from "../../app/queries/search-shipments/search-shipments.query.js";
 import type {
   CreateShipmentRequest,
   CreatedShipmentResponse,
+  SearchShipmentsRequest,
+  SearchShipmentsResponse,
   ShipmentRouteParams,
   UpdateShipmentDetailsRequest,
 } from "./shipment.http-contracts.js";
@@ -31,6 +37,7 @@ import {
   createShipmentRequestPipe,
   shipmentRouteParamsPipe,
   updateShipmentDetailsRequestPipe,
+  searchShipmentsRequestPipe,
 } from "./schemas/index.js";
 
 @Controller({ path: "shipments", version: "1" })
@@ -41,6 +48,7 @@ export class ShipmentController {
     private readonly completePickupHandler: CompletePickupHandler,
     private readonly completeDeliveryHandler: CompleteDeliveryHandler,
     private readonly cancelShipmentHandler: CancelShipmentHandler,
+    private readonly searchShipmentsHandler: SearchShipmentsHandler,
   ) {}
 
   @Post()
@@ -55,6 +63,19 @@ export class ShipmentController {
       ),
     });
     return ShipmentHttpMapper.toCreatedShipmentResponse(shipmentId);
+  }
+
+  @Get()
+  search(
+    @CurrentUseCaseContext() executionContext: UseCaseContext,
+    @Query(searchShipmentsRequestPipe) request: SearchShipmentsRequest,
+  ): Promise<SearchShipmentsResponse> {
+    return this.searchShipmentsHandler.exec({
+      context: executionContext,
+      input: new SearchShipmentsQuery(
+        ShipmentHttpMapper.toSearchShipmentsQueryInput(request),
+      ),
+    });
   }
 
   @Put(":shipmentId")

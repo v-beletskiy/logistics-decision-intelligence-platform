@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it } from "vitest";
 
 import { mockId } from "@/mocks/database";
+import { addWaitingShipments } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
 import { renderApp, signIn } from "@/testing/render-app";
 
@@ -51,10 +52,28 @@ it("offers only available vehicles and drivers", async () => {
 
   await screen.findByRole("checkbox", { name: /SH-2100/ });
 
-  expect(searches.get("/api/v1/vehicles")).toBe("?status=AVAILABLE");
-  expect(searches.get("/api/v1/drivers")).toBe(
-    "?status=AVAILABLE&sortBy=name&pageSize=100",
+  expect(searches.get("/api/v1/vehicles")).toBe(
+    "?status=AVAILABLE&page=1&pageSize=100",
   );
+  expect(searches.get("/api/v1/drivers")).toBe(
+    "?status=AVAILABLE&sortBy=name&page=1&pageSize=100",
+  );
+});
+
+it("keeps the chosen shipments when more are loaded", async () => {
+  addWaitingShipments(30);
+  renderApp("/routes?dialog=create-route");
+  await selectShipment("SH-2100");
+  expect(screen.queryByRole("checkbox", { name: /SH-9029/ })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Load more shipments" }));
+
+  await selectShipment("SH-9029");
+  expect(screen.getByRole("checkbox", { name: /SH-2100/ })).toBeChecked();
+  expect(screen.getByText(/^2 shipments · 4 stops/)).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Load more shipments" }),
+  ).toBeNull();
 });
 
 it("explains what is missing", async () => {

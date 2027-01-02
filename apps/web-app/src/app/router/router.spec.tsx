@@ -1,9 +1,10 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw/http";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { mockId } from "@/mocks/database";
 import { server } from "@/mocks/server";
+import { startSession } from "@/shared/auth/session";
 import { renderApp, signIn } from "@/testing/render-app";
 
 function submitLogin(password: string) {
@@ -63,6 +64,65 @@ describe("signed out", () => {
       expect(router.state.location.href).toBe("/");
     },
   );
+});
+
+describe("demo", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("is not offered by default", async () => {
+    renderApp("/login");
+
+    await screen.findByRole("heading", { name: "Sign in" });
+    expect(screen.queryByRole("button", { name: "Try the demo" })).toBeNull();
+  });
+
+  it("opens the inbox of a new sample company", async () => {
+    vi.stubEnv("VITE_DEMO_ENABLED", "true");
+    const router = renderApp("/routes/route-of-an-earlier-demo");
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Try the demo" }),
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "Preparing your demo…" }),
+    ).toBeDisabled();
+    await screen.findByRole("heading", { name: "Decision inbox" });
+    expect(router.state.location.href).toBe("/");
+    expect(
+      screen.getByRole("button", { name: "End demo" }),
+    ).toBeInTheDocument();
+  });
+
+  it("explains when the demo cannot be started", async () => {
+    vi.stubEnv("VITE_DEMO_ENABLED", "true");
+    server.use(
+      http.post(
+        "*/api/v1/demo-tenants",
+        () => new HttpResponse(null, { status: 503 }),
+      ),
+    );
+    renderApp("/login");
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Try the demo" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The demo could not be started.",
+    );
+    expect(screen.getByRole("button", { name: "Try the demo" })).toBeEnabled();
+  });
+
+  it("says when its time is up", async () => {
+    vi.stubEnv("VITE_DEMO_ENABLED", "true");
+    startSession({ accessToken: "old-demo", expiresAt: Date.now() - 1 });
+    renderApp("/");
+
+    expect(
+      await screen.findByText("Your demo has ended. You can start a new one."),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("signed in", () => {

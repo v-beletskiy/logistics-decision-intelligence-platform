@@ -8,6 +8,7 @@ export enum RecommendationStatus {
 export enum RecommendationAnalysisStatus {
   Pending = "PENDING",
   Completed = "COMPLETED",
+  Failed = "FAILED",
 }
 
 export enum FindingCategory {

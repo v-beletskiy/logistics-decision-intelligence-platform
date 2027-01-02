@@ -24,6 +24,12 @@ from support.fakes import (
 from ai_platform.bounded_contexts.ai_platform.modules.recommendation_analysis.app.commands.analyze_recommendation.analyze_recommendation_handler import (
     AnalyzeRecommendationHandler,
 )
+from ai_platform.bounded_contexts.ai_platform.modules.recommendation_analysis.app.commands.fail_recommendation_analysis.fail_recommendation_analysis_handler import (
+    FailRecommendationAnalysisHandler,
+)
+from ai_platform.bounded_contexts.ai_platform.modules.recommendation_analysis.app.recommendation_analysis_integration_events import (
+    RecommendationAnalysisFailed,
+)
 from ai_platform.bounded_contexts.ai_platform.modules.recommendation_analysis.infra.messaging.contracts import (
     RecommendationAnalysisContracts,
 )
@@ -51,7 +57,12 @@ class FakeMessage:
 
 
 @pytest.fixture
-def consumer() -> RecommendationAnalysisRequestedConsumer:
+def outbox() -> InMemoryOutbox:
+    return InMemoryOutbox()
+
+
+@pytest.fixture
+def consumer(outbox: InMemoryOutbox) -> RecommendationAnalysisRequestedConsumer:
     contracts = RecommendationAnalysisContracts(
         CloudEventCodec(SCHEMA_ROOT, EVENT_SOURCE)
     )
@@ -60,9 +71,13 @@ def consumer() -> RecommendationAnalysisRequestedConsumer:
         StubContextReader(a_context()),
         StubAnalyzer(an_analysis()),
         FakeTrxManager(),
-        InMemoryOutbox(),
+        outbox,
     )
-    return RecommendationAnalysisRequestedConsumer(contracts, handler)
+    return RecommendationAnalysisRequestedConsumer(
+        contracts,
+        handler,
+        FailRecommendationAnalysisHandler(InMemoryInbox(), FakeTrxManager(), outbox),
+    )
 
 
 def a_message(
@@ -103,3 +118,17 @@ async def test_rejects_unexpected_routing_keys(
 ) -> None:
     with pytest.raises(InvalidIntegrationEventError):
         await consumer.handle(a_message(consumer, "other.event.v1"), {})
+
+
+async def test_reports_a_failed_analysis_when_the_request_is_given_up(
+    consumer: RecommendationAnalysisRequestedConsumer, outbox: InMemoryOutbox
+) -> None:
+    await consumer.give_up(a_message(consumer, QUEUE))
+
+    assert outbox.events == [
+        RecommendationAnalysisFailed(
+            tenant_id=TENANT_ID,
+            request_event_id=REQUEST_EVENT_ID,
+            recommendation_id=RECOMMENDATION_ID,
+        )
+    ]

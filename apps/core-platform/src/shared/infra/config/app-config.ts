@@ -66,6 +66,8 @@ export interface ApiAppConfig extends BaseAppConfig {
     readonly privateKeyPem: string;
     readonly publicKeyPem: string;
   };
+  /** Whether anyone may create a tenant with sample data. */
+  readonly demoTenants: { readonly enabled: boolean };
 }
 
 export interface WorkerAppConfig extends BaseAppConfig {
@@ -174,6 +176,7 @@ export function createAppConfig(
           "JWT_PUBLIC_KEY",
         ),
       },
+      demoTenants: config.demoTenants,
     };
   }
 
@@ -222,7 +225,7 @@ function rawAppConfig(
         environment.RABBITMQ_MAX_INCOMING_MESSAGE_BYTES ?? 1_024 * 1_024,
       maxOutgoingMessageBytes:
         environment.RABBITMQ_MAX_OUTGOING_MESSAGE_BYTES ?? 1_024 * 1_024,
-      outboxPollIntervalMs: environment.OUTBOX_POLL_INTERVAL_MS ?? 5_000,
+      outboxPollIntervalMs: environment.OUTBOX_POLL_INTERVAL_MS ?? 2_000,
       outboxBatchSize: environment.OUTBOX_BATCH_SIZE ?? 50,
       outboxMaxBatchesPerDrain: environment.OUTBOX_MAX_BATCHES_PER_DRAIN ?? 10,
       outboxProcessingLeaseMs:
@@ -250,6 +253,7 @@ function rawAppConfig(
             aiServiceClientSecret: environment.AI_SERVICE_CLIENT_SECRET || undefined,
             publicKeyBase64: environment.JWT_PUBLIC_KEY,
           },
+          demoTenants: { enabled: environment.DEMO_TENANTS_ENABLED ?? false },
         }
       : {
           optimization: {
@@ -286,8 +290,14 @@ function assertApiConfigSections(
   readonly http: NonNullable<ValidatedAppConfig["http"]>;
   readonly grpc: NonNullable<ValidatedAppConfig["grpc"]>;
   readonly authentication: NonNullable<ValidatedAppConfig["authentication"]>;
+  readonly demoTenants: NonNullable<ValidatedAppConfig["demoTenants"]>;
 } {
-  if (!config.http || !config.grpc || !config.authentication) {
+  if (
+    !config.http ||
+    !config.grpc ||
+    !config.authentication ||
+    !config.demoTenants
+  ) {
     throw new AppConfigurationError("API configuration sections are missing.");
   }
 }

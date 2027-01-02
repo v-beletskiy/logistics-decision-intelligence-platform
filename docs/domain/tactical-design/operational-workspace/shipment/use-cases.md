@@ -7,6 +7,10 @@
 | `CancelShipmentCommand` | Cancel a shipment that will no longer execute. |
 | `CompletePickupCommand` | Record completion of pickup. |
 | `CompleteDeliveryCommand` | Record completion of delivery after pickup. |
+| `SearchShipmentsQuery` | Return one page of Shipments with their Route, optionally by stage: waiting for a Route, on a Route, or closed. |
+
+Routes and Shipments get a short reference per tenant, such as `RT-1001` and
+`SH-1001`, when they are stored.
 
 Each command loads or creates the Shipment, invokes Aggregate behavior, and
 persists it through `ShipmentRepository` in the shared command-handler

@@ -74,6 +74,12 @@ export const appConfigSchema = {
         publicKeyBase64: base64EncodedTextSchemaRef,
       },
     },
+    demoTenants: {
+      type: "object",
+      additionalProperties: false,
+      required: ["enabled"],
+      properties: { enabled: { type: "boolean" } },
+    },
     messaging: {
       type: "object",
       additionalProperties: false,
@@ -117,8 +123,8 @@ export const appConfigSchema = {
     {
       if: { properties: { processRole: { const: API_PROCESS_ROLE } } },
       then: {
-        properties: { http: {}, grpc: {}, authentication: {} },
-        required: ["http", "grpc", "authentication"],
+        properties: { http: {}, grpc: {}, authentication: {}, demoTenants: {} },
+        required: ["http", "grpc", "authentication", "demoTenants"],
       },
     },
     {

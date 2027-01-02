@@ -9,11 +9,18 @@ import { Card } from "@/shared/ui/card";
 
 import type { GroupedRecommendations } from "../../domain/group-recommendations/group-recommendations";
 
+interface InboxOverviewProps extends GroupedRecommendations {
+  /** Proposals on every page. The groups hold only those of this page. */
+  readonly totalItems: number;
+}
+
 export function InboxOverview({
   departingSoon,
   departingLater,
-}: GroupedRecommendations) {
+  totalItems,
+}: InboxOverviewProps) {
   const recommendations = [...departingSoon, ...departingLater];
+  const hasMorePages = recommendations.length < totalItems;
   const totalChange = (metric: RouteMetric) =>
     recommendations.reduce(
       (sum, item) => sum + routeMetricChange(item, metric),
@@ -25,8 +32,8 @@ export function InboxOverview({
       <Card className="lg:col-span-2">
         <OverviewLabel>Waiting for you</OverviewLabel>
         <OverviewFigure>
-          {recommendations.length}{" "}
-          {recommendations.length === 1 ? "proposal" : "proposals"}
+          {totalItems} {totalItems === 1 ? "proposal" : "proposals"}
+          {hasMorePages && `, ${recommendations.length} on this page`}
         </OverviewFigure>
         <div aria-hidden className="mt-4 flex h-6 gap-1">
           {recommendations.map(({ id }, index) => (
@@ -48,7 +55,9 @@ export function InboxOverview({
         </div>
       </Card>
       <Card>
-        <OverviewLabel>If you accept all</OverviewLabel>
+        <OverviewLabel>
+          {hasMorePages ? "If you accept this page" : "If you accept all"}
+        </OverviewLabel>
         <OverviewFigure>
           {formatRouteMetricChange(
             "TOTAL_DISTANCE",

@@ -1,3 +1,8 @@
+import type {
+  PagePagination,
+  PageResult,
+} from "@logistics-decision-intelligence/querying";
+
 import type { MeasurementUnit } from "../../../../domain/measurement-unit.enum.js";
 import type { RecommendationMetric } from "../../../../domain/recommendation-metric.enum.js";
 import type { RecommendationType } from "../../../../domain/recommendation-type.enum.js";
@@ -29,6 +34,7 @@ export interface RecommendationAnalysisListItem {
 
 export interface RecommendationListItem {
   readonly id: string;
+  readonly routeId: string;
   readonly optimizationId: string;
   readonly type: RecommendationType;
   readonly status: RecommendationStatus;
@@ -42,11 +48,20 @@ export interface RecommendationListItem {
   readonly facts: readonly RecommendationFactListItem[];
   readonly analysisStatus: RecommendationAnalysisStatus;
   readonly analysis?: RecommendationAnalysisListItem;
+  readonly createdAt: string;
 }
 
+export interface RecommendationSearchCriteria {
+  readonly tenantId: string;
+  readonly statuses?: readonly RecommendationStatus[];
+  readonly routeIds?: readonly string[];
+}
+
+/** Provides Recommendation projections without reconstituting aggregates. */
 export abstract class RecommendationReadStore {
-  abstract listByRouteId(
-    tenantId: string,
-    routeId: string,
-  ): Promise<readonly RecommendationListItem[]>;
+  /** Returns one page of recommendations, newest first. */
+  abstract search(
+    criteria: RecommendationSearchCriteria,
+    pagination: PagePagination,
+  ): Promise<PageResult<RecommendationListItem>>;
 }

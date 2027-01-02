@@ -6,6 +6,7 @@ import { recordRouteStopArrivalRequestSchema } from "./record-route-stop-arrival
 import { recordRouteStopDepartureRequestSchema } from "./record-route-stop-departure.schema.js";
 import { routeRouteParamsSchema } from "./route-route-params.schema.js";
 import { routeStopRouteParamsSchema } from "./route-stop-route-params.schema.js";
+import { searchRoutesRequestSchema } from "./search-routes.schema.js";
 
 export {
   createRouteRequestSchema,
@@ -13,6 +14,7 @@ export {
   recordRouteStopDepartureRequestSchema,
   routeRouteParamsSchema,
   routeStopRouteParamsSchema,
+  searchRoutesRequestSchema,
 };
 
 const routeSchemas = new SchemaRegistry([
@@ -22,6 +24,15 @@ const routeSchemas = new SchemaRegistry([
   recordRouteStopArrivalRequestSchema,
   recordRouteStopDepartureRequestSchema,
 ]);
+
+const routeSearchSchemas = new SchemaRegistry([searchRoutesRequestSchema], {
+  coerceTypes: "array",
+});
+
+export const searchRoutesRequestPipe = new JsonSchemaPipe(
+  routeSearchSchemas,
+  searchRoutesRequestSchema,
+);
 
 export const routeRouteParamsPipe = new JsonSchemaPipe(
   routeSchemas,

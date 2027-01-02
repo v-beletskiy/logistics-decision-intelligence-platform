@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 
 import { apiRequest } from "@/shared/api/api-client/api-client";
+import { fetchAllPages, MAX_PAGE_SIZE, type Page } from "@/shared/api/page";
 
 import type { Driver, DriverStatus } from "./driver";
 
@@ -8,35 +9,21 @@ interface DriverFilters {
   readonly status?: DriverStatus;
 }
 
-interface DriverListParams extends DriverFilters {
-  readonly sortBy: "name";
-  readonly pageSize: number;
-}
-
 export const driverKeys = {
   all: ["drivers"] as const,
-  list: (params: DriverListParams) =>
-    [...driverKeys.all, "list", params] as const,
+  list: (filters: DriverFilters) =>
+    [...driverKeys.all, "list", filters] as const,
 };
 
-interface DriversResponse {
-  readonly items: readonly Driver[];
-}
-
-export const driversQuery = (filters: DriverFilters = {}) => {
-  const params: DriverListParams = {
-    ...filters,
-    sortBy: "name",
-    pageSize: 100,
-  };
-  return queryOptions({
-    queryKey: driverKeys.list(params),
-    queryFn: async ({ signal }) => {
-      const { items } = await apiRequest<DriversResponse>("/drivers", {
-        params: { ...params },
-        signal,
-      });
-      return items;
-    },
+/** Every matching driver, because the user picks one from the whole list. */
+export const driversQuery = (filters: DriverFilters = {}) =>
+  queryOptions({
+    queryKey: driverKeys.list(filters),
+    queryFn: ({ signal }) =>
+      fetchAllPages((page) =>
+        apiRequest<Page<Driver>>("/drivers", {
+          params: { ...filters, sortBy: "name", page, pageSize: MAX_PAGE_SIZE },
+          signal,
+        }),
+      ),
   });
-};

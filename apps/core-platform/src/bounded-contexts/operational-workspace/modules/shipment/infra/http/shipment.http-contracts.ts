@@ -1,5 +1,7 @@
+import type { PageResult } from "@logistics-decision-intelligence/querying";
 import type { FromSchema } from "json-schema-to-ts";
 
+import type { ShipmentListItem } from "../../app/ports/shipment-read-store.js";
 import type { addressSchema } from "../../../../../../shared/infra/validation/value-objects/location/index.js";
 import type { geoCoordinateSchema } from "../../../../../../shared/infra/validation/value-objects/location/index.js";
 import type {
@@ -9,6 +11,7 @@ import type {
 import type { timeWindowSchema } from "../../../../../../shared/infra/validation/value-objects/time/index.js";
 import type {
   createShipmentRequestSchema,
+  searchShipmentsRequestSchema,
   shipmentEndpointSchema,
   shipmentRouteParamsSchema,
   updateShipmentDetailsRequestSchema,
@@ -47,3 +50,7 @@ export type UpdateShipmentDetailsRequest = FromSchema<
 export interface CreatedShipmentResponse {
   readonly id: string;
 }
+
+export type SearchShipmentsRequest = FromSchema<typeof searchShipmentsRequestSchema>;
+
+export type SearchShipmentsResponse = PageResult<ShipmentListItem>;

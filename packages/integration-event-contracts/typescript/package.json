@@ -14,7 +14,7 @@
     "generate:types": "node scripts/generate-types.mjs",
     "check:generated": "node scripts/generate-types.mjs --check",
     "build": "node ../../../scripts/clean-package-dist.js dist && node scripts/generate-types.mjs && tsc -p tsconfig.json",
-    "lint": "tsc --noEmit",
+    "lint": "eslint src --max-warnings 0",
     "test": "node --test 'dist/typescript/src/**/*.spec.js'",
     "typecheck": "tsc --noEmit"
   },

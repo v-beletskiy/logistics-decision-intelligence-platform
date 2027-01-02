@@ -31,7 +31,13 @@ export interface Shipment {
   readonly route?: { readonly id: string; readonly reference: string };
 }
 
-/** Core Platform never sets `PLANNED`, so only the route shows what is planned. */
-export function isWaitingForRoute({ status, route }: Shipment): boolean {
-  return status === "CREATED" && !route;
+/** How far a shipment is. Its status alone does not show a planned route. */
+export type ShipmentStage = "WAITING_FOR_ROUTE" | "ON_ROUTE" | "CLOSED";
+
+export interface ShipmentSearch {
+  /** Leave out for every shipment. */
+  readonly stage?: ShipmentStage;
+  /** Shipments are sorted by pickup time. */
+  readonly direction: "asc" | "desc";
+  readonly page: number;
 }

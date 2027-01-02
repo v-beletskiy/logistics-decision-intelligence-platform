@@ -46,12 +46,15 @@ export class PgRecommendationRepository extends RecommendationRepository {
   async findPendingByRouteId(
     tenantId: string,
     routeId: RouteReference,
-  ): Promise<readonly Recommendation[]> {
+  ): Promise<readonly LoadedRecommendation[]> {
     const rows = await this.database.exec(findRecommendationsPendingByRouteId, {
       tenantId,
       routeId: routeId.value,
     });
-    return rows.map(RecommendationMapper.toDomain);
+    return rows.map((row) => ({
+      aggregate: RecommendationMapper.toDomain(row),
+      expectedRevision: row.revision,
+    }));
   }
 
   async findPending(

@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw/http";
 import { expect, it } from "vitest";
 
+import { pendingRecommendations } from "@/mocks/database";
 import { server } from "@/mocks/server";
 import { pendingRecommendationsQuery } from "@/shared/domain/recommendation/recommendation-queries";
 import { TestRouter } from "@/testing/test-router";
@@ -18,7 +19,7 @@ function renderPage() {
   render(
     <QueryClientProvider client={queryClient}>
       <TestRouter>
-        <DecisionInboxPage />
+        <DecisionInboxPage page={1} onPageChange={() => {}} />
       </TestRouter>
     </QueryClientProvider>,
   );
@@ -34,6 +35,11 @@ function failRequests() {
   );
 }
 
+function pageOf(items: readonly unknown[], totalItems = items.length) {
+  const totalPages = Math.ceil(totalItems / 100);
+  return { items, page: 1, pageSize: 100, totalItems, totalPages };
+}
+
 async function findRow(name: RegExp) {
   return within(await screen.findByRole("row", { name }));
 }
@@ -42,8 +48,8 @@ it("asks Core Platform for pending recommendations", async () => {
   let status: string | null = null;
   server.use(
     http.get(RECOMMENDATIONS_URL, ({ request }) => {
-      status = new URL(request.url).searchParams.get("status");
-      return HttpResponse.json({ items: [] });
+      status = new URL(request.url).searchParams.get("statuses");
+      return HttpResponse.json(pageOf([]));
     }),
   );
   renderPage();
@@ -72,12 +78,50 @@ it("lists proposals whose analysis is still running", async () => {
   expect(row.getByText("Not rated yet")).toBeInTheDocument();
 });
 
+it("does not promise an analysis that failed", async () => {
+  const [recommendation] = pendingRecommendations();
+  server.use(
+    http.get(RECOMMENDATIONS_URL, () =>
+      HttpResponse.json(
+        pageOf([
+          {
+            ...recommendation,
+            analysis: undefined,
+            analysisStatus: "FAILED",
+          },
+        ]),
+      ),
+    ),
+  );
+  renderPage();
+
+  const row = await findRow(/RT-1042/);
+  expect(row.getByText("Not available")).toBeInTheDocument();
+  expect(row.getByText("You can still decide")).toBeInTheDocument();
+  expect(row.getByText("Not rated")).toBeInTheDocument();
+});
+
 it("adds up the savings", async () => {
   renderPage();
 
   expect(await screen.findByText("6 proposals")).toBeInTheDocument();
   expect(screen.getByText("441 km less")).toBeInTheDocument();
   expect(screen.getByText("5 h 32 min less")).toBeInTheDocument();
+});
+
+it("says when there are more proposals than on this page", async () => {
+  server.use(
+    http.get(RECOMMENDATIONS_URL, () =>
+      HttpResponse.json(pageOf(pendingRecommendations(), 130)),
+    ),
+  );
+  renderPage();
+
+  expect(
+    await screen.findByText("130 proposals, 6 on this page"),
+  ).toBeInTheDocument();
+  expect(screen.getByText("If you accept this page")).toBeInTheDocument();
+  expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
 });
 
 it("lets the dispatcher retry when loading fails", async () => {

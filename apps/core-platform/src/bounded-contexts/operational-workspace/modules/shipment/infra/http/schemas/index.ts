@@ -11,6 +11,7 @@ import {
 } from "../../../../../../../shared/infra/validation/value-objects/measurement/index.js";
 import { timeWindowSchema } from "../../../../../../../shared/infra/validation/value-objects/time/index.js";
 import { createShipmentRequestSchema } from "./create-shipment.schema.js";
+import { searchShipmentsRequestSchema } from "./search-shipments.schema.js";
 import {
   shipmentEndpointSchema,
   shipmentRouteParamsSchema,
@@ -19,6 +20,7 @@ import { updateShipmentDetailsRequestSchema } from "./update-shipment-details.sc
 
 export {
   createShipmentRequestSchema,
+  searchShipmentsRequestSchema,
   shipmentEndpointSchema,
   shipmentRouteParamsSchema,
   updateShipmentDetailsRequestSchema,
@@ -35,6 +37,15 @@ const shipmentSchemas = new SchemaRegistry([
   createShipmentRequestSchema,
   updateShipmentDetailsRequestSchema,
 ]);
+
+const shipmentSearchSchemas = new SchemaRegistry([searchShipmentsRequestSchema], {
+  coerceTypes: true,
+});
+
+export const searchShipmentsRequestPipe = new JsonSchemaPipe(
+  shipmentSearchSchemas,
+  searchShipmentsRequestSchema,
+);
 
 export const shipmentRouteParamsPipe = new JsonSchemaPipe(
   shipmentSchemas,

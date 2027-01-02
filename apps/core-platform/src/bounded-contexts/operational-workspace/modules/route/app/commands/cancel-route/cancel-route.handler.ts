@@ -9,7 +9,9 @@ import {
 } from "../../../../../../../shared/app/app.exceptions.js";
 import { CommandHandler } from "../../../../../../../shared/app/handlers/command-handler.js";
 import { DomainEventBus } from "../../../../../../../shared/app/messaging/domain-event-bus.js";
+import { InternalApplicationEventBus } from "../../../../../../../shared/app/messaging/internal-application-event-bus.js";
 import { TrxManager } from "../../../../../../../shared/app/trx/trx-manager.js";
+import { routePlanningClosedAppEvent } from "../../../../../public-api/events/route-planning-closed.application-event.js";
 import { RouteId } from "../../../domain/route-id.js";
 import { RouteRepository } from "../../../domain/route.repository.js";
 import { RouteStopRepository } from "../../../domain/route-stop.repository.js";
@@ -20,6 +22,7 @@ export class CancelRouteHandler extends CommandHandler {
   constructor(
     private readonly routeRepository: RouteRepository,
     private readonly routeStopRepository: RouteStopRepository,
+    private readonly internalApplicationEventBus: InternalApplicationEventBus,
     trxManager: TrxManager,
     domainEventBus: DomainEventBus,
   ) {
@@ -57,6 +60,13 @@ export class CancelRouteHandler extends CommandHandler {
         await this.routeStopRepository.save(context.tenantId, loadedActiveStop);
       }
       await this.routeRepository.save(context.tenantId, loadedRoute);
+
+      await this.internalApplicationEventBus.publish(
+        routePlanningClosedAppEvent({
+          tenantId: context.tenantId,
+          routeId: loadedRoute.aggregate.id.value,
+        }),
+      );
 
       return {
         result: undefined,

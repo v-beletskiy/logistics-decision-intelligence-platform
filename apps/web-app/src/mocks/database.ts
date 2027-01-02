@@ -298,7 +298,7 @@ function addRecommendation(
 }
 
 /** The recommendations that exist at `now`, as Core Platform returns them. */
-export function visibleRecommendations(
+function visibleRecommendations(
   { recommendations }: Database,
   now: Date,
 ): readonly (Recommendation & {

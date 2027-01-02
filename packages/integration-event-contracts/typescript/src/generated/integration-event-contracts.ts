@@ -19,6 +19,15 @@ export const recommendationAnalysisCompletedV2 = defineContract<RecommendationAn
   recommendationAnalysisCompletedV2Schema,
 );
 
+import recommendationAnalysisFailedV1Schema from "../../../schemas/ai-platform/recommendation-analysis/failed/v1.schema.json" with { type: "json" };
+import type { RecommendationAnalysisFailedV1Payload } from "./ai-platform/recommendation-analysis/failed/v1.js";
+export type { RecommendationAnalysisFailedV1Payload } from "./ai-platform/recommendation-analysis/failed/v1.js";
+
+export const recommendationAnalysisFailedV1 = defineContract<RecommendationAnalysisFailedV1Payload>()(
+  "recommendation-analysis.failed.v1",
+  recommendationAnalysisFailedV1Schema,
+);
+
 import optimizationJobEnqueuedV1Schema from "../../../schemas/core-platform/decision-intelligence/optimization-job-enqueued/v1.schema.json" with { type: "json" };
 import type { OptimizationJobEnqueuedV1Payload } from "./core-platform/decision-intelligence/optimization-job-enqueued/v1.js";
 export type { OptimizationJobEnqueuedV1Payload } from "./core-platform/decision-intelligence/optimization-job-enqueued/v1.js";

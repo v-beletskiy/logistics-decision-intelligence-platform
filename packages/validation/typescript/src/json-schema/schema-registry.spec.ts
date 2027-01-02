@@ -136,6 +136,27 @@ test("SchemaRegistry can declaratively coerce query-string primitives", () => {
   });
 });
 
+test("SchemaRegistry reads a query parameter given once as an array", () => {
+  const schemaWithArrayId = `${schemaId}:array`;
+  const registry = new SchemaRegistry(
+    [
+      {
+        $schema: JSON_SCHEMA_DRAFT_07,
+        $id: schemaWithArrayId,
+        type: "object",
+        properties: {
+          statuses: { type: "array", items: { type: "string" } },
+        },
+      },
+    ],
+    { coerceTypes: "array" },
+  );
+
+  assert.deepEqual(registry.assert(schemaWithArrayId, { statuses: "A" }), {
+    statuses: ["A"],
+  });
+});
+
 test("SchemaRegistry resolves explicitly registered shared schema references", () => {
   const primitiveReferenceSchemaId = `${schemaId}:primitive-reference`;
   const registry = new SchemaRegistry([

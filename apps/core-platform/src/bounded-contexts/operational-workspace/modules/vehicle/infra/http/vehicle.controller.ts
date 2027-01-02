@@ -2,11 +2,13 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
   Post,
   Put,
+  Query,
 } from "@nestjs/common";
 
 import { CurrentUseCaseContext } from "../../../../../../shared/modules/access-control/infra/authentication/current-use-case-context.decorator.js";
@@ -29,10 +31,14 @@ import { UpdateVehicleCompartmentCommand } from "../../app/commands/update-vehic
 import { UpdateVehicleCompartmentHandler } from "../../app/commands/update-vehicle-compartment/update-vehicle-compartment.handler.js";
 import { UpdateVehicleDetailsCommand } from "../../app/commands/update-vehicle-details/update-vehicle-details.command.js";
 import { UpdateVehicleDetailsHandler } from "../../app/commands/update-vehicle-details/update-vehicle-details.handler.js";
+import { SearchVehiclesHandler } from "../../app/queries/search-vehicles/search-vehicles.handler.js";
+import { SearchVehiclesQuery } from "../../app/queries/search-vehicles/search-vehicles.query.js";
 import type {
   AddVehicleCompartmentRequest,
   ChangeVehicleAvailabilityRequest,
   CreatedVehicleResponse,
+  SearchVehiclesRequest,
+  SearchVehiclesResponse,
   RegisterVehicleRequest,
   UpdateVehicleCompartmentRequest,
   UpdateVehicleDetailsRequest,
@@ -43,6 +49,7 @@ import { VehicleHttpMapper } from "./vehicle.http-mapper.js";
 import {
   addVehicleCompartmentRequestPipe,
   changeVehicleAvailabilityRequestPipe,
+  searchVehiclesRequestPipe,
   registerVehicleRequestPipe,
   updateVehicleCompartmentRequestPipe,
   updateVehicleDetailsRequestPipe,
@@ -62,7 +69,21 @@ export class VehicleController {
     private readonly addVehicleCompartmentHandler: AddVehicleCompartmentHandler,
     private readonly updateVehicleCompartmentHandler: UpdateVehicleCompartmentHandler,
     private readonly removeVehicleCompartmentHandler: RemoveVehicleCompartmentHandler,
+    private readonly searchVehiclesHandler: SearchVehiclesHandler,
   ) {}
+
+  @Get()
+  search(
+    @CurrentUseCaseContext() executionContext: UseCaseContext,
+    @Query(searchVehiclesRequestPipe) request: SearchVehiclesRequest,
+  ): Promise<SearchVehiclesResponse> {
+    return this.searchVehiclesHandler.exec({
+      context: executionContext,
+      input: new SearchVehiclesQuery(
+        VehicleHttpMapper.toSearchVehiclesQueryInput(request),
+      ),
+    });
+  }
 
   @Post()
   async register(

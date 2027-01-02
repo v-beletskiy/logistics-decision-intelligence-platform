@@ -1,11 +1,13 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
   Post,
   Put,
+  Query,
 } from "@nestjs/common";
 
 import { CurrentUseCaseContext } from "../../../../../../shared/modules/access-control/infra/authentication/current-use-case-context.decorator.js";
@@ -24,11 +26,18 @@ import { StartRouteCommand } from "../../app/commands/start-route/start-route.co
 import { StartRouteHandler } from "../../app/commands/start-route/start-route.handler.js";
 import { StartRouteStopCommand } from "../../app/commands/start-route-stop/start-route-stop.command.js";
 import { StartRouteStopHandler } from "../../app/commands/start-route-stop/start-route-stop.handler.js";
+import { GetRouteDetailsHandler } from "../../app/queries/get-route-details/get-route-details.handler.js";
+import { GetRouteDetailsQuery } from "../../app/queries/get-route-details/get-route-details.query.js";
+import { SearchRoutesHandler } from "../../app/queries/search-routes/search-routes.handler.js";
+import { SearchRoutesQuery } from "../../app/queries/search-routes/search-routes.query.js";
 import type {
   CreateRouteRequest,
   CreatedRouteResponse,
+  SearchRoutesRequest,
+  SearchRoutesResponse,
   RecordRouteStopArrivalRequest,
   RecordRouteStopDepartureRequest,
+  RouteDetailsResponse,
   RouteRouteParams,
   RouteStopRouteParams,
 } from "./route.http-contracts.js";
@@ -39,6 +48,7 @@ import {
   recordRouteStopDepartureRequestPipe,
   routeRouteParamsPipe,
   routeStopRouteParamsPipe,
+  searchRoutesRequestPipe,
 } from "./schemas/index.js";
 
 @Controller({ path: "routes", version: "1" })
@@ -51,6 +61,8 @@ export class RouteController {
     private readonly recordRouteStopDepartureHandler: RecordRouteStopDepartureHandler,
     private readonly completeRouteHandler: CompleteRouteHandler,
     private readonly cancelRouteHandler: CancelRouteHandler,
+    private readonly searchRoutesHandler: SearchRoutesHandler,
+    private readonly getRouteDetailsHandler: GetRouteDetailsHandler,
   ) {}
 
   @Post()
@@ -63,6 +75,30 @@ export class RouteController {
       input: new CreateRouteCommand(RouteHttpMapper.toRouteStopsInput(request)),
     });
     return RouteHttpMapper.toCreatedRouteResponse(routeId);
+  }
+
+  @Get()
+  search(
+    @CurrentUseCaseContext() executionContext: UseCaseContext,
+    @Query(searchRoutesRequestPipe) request: SearchRoutesRequest,
+  ): Promise<SearchRoutesResponse> {
+    return this.searchRoutesHandler.exec({
+      context: executionContext,
+      input: new SearchRoutesQuery(
+        RouteHttpMapper.toSearchRoutesQueryInput(request),
+      ),
+    });
+  }
+
+  @Get(":routeId")
+  getDetails(
+    @CurrentUseCaseContext() executionContext: UseCaseContext,
+    @Param(routeRouteParamsPipe) params: RouteRouteParams,
+  ): Promise<RouteDetailsResponse> {
+    return this.getRouteDetailsHandler.exec({
+      context: executionContext,
+      input: new GetRouteDetailsQuery(params.routeId),
+    });
   }
 
   @Put(":routeId/start")

@@ -1,20 +1,21 @@
 import { SchemaRegistry } from "@logistics-decision-intelligence/validation/json-schema";
 
 import { JsonSchemaPipe } from "../../../../../../../shared/infra/http/json-schema.pipe.js";
-import { listRecommendationsRequestSchema } from "./list-recommendations-request.schema.js";
-
 import { recommendationParamsSchema } from "./recommendation-params.schema.js";
+import { searchRecommendationsRequestSchema } from "./search-recommendations.schema.js";
 
-export { listRecommendationsRequestSchema, recommendationParamsSchema };
+export { recommendationParamsSchema, searchRecommendationsRequestSchema };
 
-const recommendationSchemas = new SchemaRegistry([
-  listRecommendationsRequestSchema,
-  recommendationParamsSchema,
-]);
+const recommendationSchemas = new SchemaRegistry([recommendationParamsSchema]);
 
-export const listRecommendationsRequestPipe = new JsonSchemaPipe(
-  recommendationSchemas,
-  listRecommendationsRequestSchema,
+const recommendationSearchSchemas = new SchemaRegistry(
+  [searchRecommendationsRequestSchema],
+  { coerceTypes: "array" },
+);
+
+export const searchRecommendationsRequestPipe = new JsonSchemaPipe(
+  recommendationSearchSchemas,
+  searchRecommendationsRequestSchema,
 );
 
 export const recommendationParamsPipe = new JsonSchemaPipe(

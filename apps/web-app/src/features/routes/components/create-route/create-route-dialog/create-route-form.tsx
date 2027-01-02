@@ -5,10 +5,7 @@ import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
 import type { Driver } from "@/shared/domain/driver/driver";
-import {
-  isWaitingForRoute,
-  type Shipment,
-} from "@/shared/domain/shipment/shipment";
+import type { Shipment } from "@/shared/domain/shipment/shipment";
 import type { Vehicle } from "@/shared/domain/vehicle/vehicle";
 import { DialogBody } from "@/shared/ui/dialog";
 import { StateMessage } from "@/shared/ui/state-message/state-message";
@@ -28,7 +25,7 @@ import {
   fitsVehicle,
   totalLoad,
 } from "../../../domain/vehicle-fit/vehicle-fit";
-import { ShipmentPicker } from "../shipment-picker";
+import { type MoreShipments, ShipmentPicker } from "../shipment-picker";
 import { StopOrderEditor } from "../stop-order-editor";
 import { CreateRouteFooter, DiscardPrompt } from "./create-route-footer";
 import {
@@ -40,7 +37,9 @@ import {
 import { RouteDetailsFields } from "./route-details-fields";
 
 interface CreateRouteFormProps {
+  /** Shipments that wait for a route, as far as they are loaded. */
   readonly shipments: readonly Shipment[];
+  readonly moreShipments: MoreShipments;
   readonly vehicles: readonly Vehicle[];
   readonly drivers: readonly Driver[];
   readonly now: Date;
@@ -49,6 +48,7 @@ interface CreateRouteFormProps {
 
 export function CreateRouteForm({
   shipments,
+  moreShipments,
   vehicles,
   drivers,
   now,
@@ -66,6 +66,10 @@ export function CreateRouteForm({
     control,
     name: ["stops", "startDate", "startTime", "serviceMinutes"],
   });
+  // Kept apart from `shipments`, which drops a shipment once its route exists.
+  const [chosenShipments, setChosenShipments] = useState<readonly Shipment[]>(
+    [],
+  );
   const createRoute = useCreateRoute();
   // The stops are saved once the route exists, so only the crew can change.
   const isRouteCreated = createRoute.createdRouteId !== undefined;
@@ -78,17 +82,15 @@ export function CreateRouteForm({
   });
 
   const selectedIds = new Set(stops.map(({ shipmentId }) => shipmentId));
-  const load = totalLoad(shipments.filter(({ id }) => selectedIds.has(id)));
-  const waiting = shipments.filter(
-    (shipment) => isWaitingForRoute(shipment) || selectedIds.has(shipment.id),
-  );
+  const load = totalLoad(chosenShipments);
+  const listedShipments = uniqueShipments([...shipments, ...chosenShipments]);
   const scheduledStops = Number.isInteger(serviceMinutes)
     ? scheduleStops({ stops, startDate, startTime, serviceMinutes })
-    : locateStops(stops, shipments);
+    : locateStops(stops, chosenShipments);
 
   function scheduleStops(values: Omit<FormValues, "vehicleId" | "driverId">) {
     return planSchedule(
-      locateStops(values.stops, shipments),
+      locateStops(values.stops, chosenShipments),
       startOfRoute(values),
       values.serviceMinutes,
     );
@@ -98,12 +100,14 @@ export function CreateRouteForm({
     setValue("stops", next, { shouldValidate: isSubmitted, shouldDirty: true });
   }
 
-  function toggleShipment(shipmentId: string) {
-    changeStops(
-      selectedIds.has(shipmentId)
-        ? removeShipment(stops, shipmentId)
-        : addShipment(stops, shipmentId),
-    );
+  function toggleShipment(shipment: Shipment) {
+    if (selectedIds.has(shipment.id)) {
+      setChosenShipments(chosenShipments.filter(({ id }) => id !== shipment.id));
+      changeStops(removeShipment(stops, shipment.id));
+    } else {
+      setChosenShipments([...chosenShipments, shipment]);
+      changeStops(addShipment(stops, shipment.id));
+    }
   }
 
   function submit(values: FormValues) {
@@ -148,7 +152,7 @@ export function CreateRouteForm({
     );
   }
 
-  if (waiting.length === 0) {
+  if (listedShipments.length === 0) {
     return (
       <DialogBody>
         <StateMessage
@@ -175,7 +179,8 @@ export function CreateRouteForm({
             >
               <legend className="mb-3 text-base font-medium">Shipments</legend>
               <ShipmentPicker
-                shipments={waiting}
+                shipments={listedShipments}
+                more={moreShipments}
                 selectedIds={selectedIds}
                 now={now}
                 onToggle={toggleShipment}
@@ -238,4 +243,11 @@ export function CreateRouteForm({
       )}
     </form>
   );
+}
+
+/** A shipment can come twice when the list changes between two pages. */
+function uniqueShipments(shipments: readonly Shipment[]): readonly Shipment[] {
+  return [
+    ...new Map(shipments.map((shipment) => [shipment.id, shipment])).values(),
+  ];
 }

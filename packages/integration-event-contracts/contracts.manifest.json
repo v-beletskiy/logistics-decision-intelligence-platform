@@ -11,6 +11,10 @@
     "eventType": "recommendation-analysis.completed.v2",
     "schemaId": "urn:logistics-decision-intelligence:ai-platform:recommendation-analysis:completed:v2"
   },
+  "recommendationAnalysisFailedV1": {
+    "eventType": "recommendation-analysis.failed.v1",
+    "schemaId": "urn:logistics-decision-intelligence:ai-platform:recommendation-analysis:failed:v1"
+  },
   "recommendationAnalysisRequestedV1": {
     "eventType": "decision-intelligence.recommendation-analysis-requested.v1",
     "schemaId": "urn:logistics-decision-intelligence:core-platform:decision-intelligence:recommendation-analysis-requested:v1"

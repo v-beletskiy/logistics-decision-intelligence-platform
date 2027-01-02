@@ -1,8 +1,10 @@
 import type { RouteStopPlanInput } from "../../app/models/route-stop-plan.input.js";
 import { RouteStopOperationType } from "../../domain/route-stop.aggregate.js";
+import type { SearchRoutesQueryInput } from "../../app/queries/search-routes/search-routes.query.js";
 import type {
   CreateRouteRequest,
   CreatedRouteResponse,
+  SearchRoutesRequest,
 } from "./route.http-contracts.js";
 
 export class RouteHttpMapper {
@@ -17,5 +19,16 @@ export class RouteHttpMapper {
 
   static toCreatedRouteResponse(routeId: string): CreatedRouteResponse {
     return { id: routeId };
+  }
+
+  static toSearchRoutesQueryInput(
+    request: SearchRoutesRequest,
+  ): SearchRoutesQueryInput {
+    return {
+      page: request.page,
+      pageSize: request.pageSize,
+      statuses: request.statuses,
+      direction: request.direction,
+    };
   }
 }

@@ -54,7 +54,7 @@ class RecordingRecommendationRepository extends RecommendationRepository {
     return "2";
   }
 
-  async findPendingByRouteId(): Promise<readonly Recommendation[]> {
+  async findPendingByRouteId(): Promise<readonly LoadedRecommendation[]> {
     return [];
   }
 
@@ -66,7 +66,7 @@ class RecordingRecommendationRepository extends RecommendationRepository {
   async delete(): Promise<void> {}
 }
 
-test("attaches a completed analysis once for its request event", async () => {
+function recommendationAwaitingAnalysis(): Recommendation {
   const recommendation = Recommendation.create({
     routeId: RouteReference.from("33333333-3333-4333-8333-333333333333"),
     optimizationId: OptimizationId.from("44444444-4444-4444-8444-444444444444"),
@@ -97,6 +97,11 @@ test("attaches a completed analysis once for its request event", async () => {
   });
   recommendation.pullDomainEvents();
   recommendation.requestAnalysis(requestEventId);
+  return recommendation;
+}
+
+test("attaches a completed analysis once for its request event", async () => {
+  const recommendation = recommendationAwaitingAnalysis();
   const repository = new RecordingRecommendationRepository({
     aggregate: recommendation,
     expectedRevision: "1",
@@ -135,4 +140,30 @@ test("attaches a completed analysis once for its request event", async () => {
     eventBus.events[0]?.type,
     "RecommendationAnalysisAttachedDomainEvent",
   );
+});
+
+test("ignores an analysis that arrives after the recommendation expired", async () => {
+  const recommendation = recommendationAwaitingAnalysis();
+  recommendation.expire();
+  const repository = new RecordingRecommendationRepository({
+    aggregate: recommendation,
+    expectedRevision: "1",
+  });
+  const handler = new CompleteRecommendationAnalysisHandler(
+    repository,
+    new ImmediateTrxManager(),
+    new RecordingDomainEventBus(),
+  );
+
+  await handler.exec(
+    new CompleteRecommendationAnalysisCommand(
+      tenantId,
+      recommendation.id.value,
+      requestEventId,
+      { summary: "Too late.", confidence: 90, findings: [] },
+    ),
+  );
+
+  assert.equal(recommendation.analysis, undefined);
+  assert.equal(repository.saves, 0);
 });

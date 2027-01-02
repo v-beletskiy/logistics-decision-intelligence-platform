@@ -6,13 +6,14 @@ export {
   type CursorPositionParser,
 } from "./pagination/cursor.js";
 export {
-  InvalidPaginationError,
-  MAX_CURSOR_LENGTH,
-  pageOffset,
-  validatePagination,
+  composePagination,
+  createPageResult,
   type CursorPageResult,
   type CursorPagination,
   type CursorPaginationInput,
+  InvalidPaginationError,
+  MAX_CURSOR_LENGTH,
+  pageOffset,
   type PagePagination,
   type PagePaginationInput,
   type PageResult,

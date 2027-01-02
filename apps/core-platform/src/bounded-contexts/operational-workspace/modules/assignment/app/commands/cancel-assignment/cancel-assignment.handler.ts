@@ -9,6 +9,8 @@ import { DomainEventBus } from "../../../../../../../shared/app/messaging/domain
 import { InternalApplicationEventBus } from "../../../../../../../shared/app/messaging/internal-application-event-bus.js";
 import { routeInputChangedAppEvent } from "../../../../../public-api/events/route-input-changed.application-event.js";
 import { TrxManager } from "../../../../../../../shared/app/trx/trx-manager.js";
+import { RouteStatus } from "../../../../route/domain/route.aggregate.js";
+import { RouteRepository } from "../../../../route/domain/route.repository.js";
 import { AssignmentId } from "../../../domain/assignment-id.js";
 import { AssignmentRepository } from "../../../domain/assignment.repository.js";
 import { CancelAssignmentCommand } from "./cancel-assignment.command.js";
@@ -17,6 +19,7 @@ import { CancelAssignmentCommand } from "./cancel-assignment.command.js";
 export class CancelAssignmentHandler extends CommandHandler {
   constructor(
     private readonly assignmentRepository: AssignmentRepository,
+    private readonly routeRepository: RouteRepository,
     private readonly internalApplicationEventBus: InternalApplicationEventBus,
     trxManager: TrxManager,
     domainEventBus: DomainEventBus,
@@ -39,12 +42,19 @@ export class CancelAssignmentHandler extends CommandHandler {
       assignment.cancel();
       await this.assignmentRepository.save(context.tenantId, loadedAssignment);
 
-      await this.internalApplicationEventBus.publish(
-        routeInputChangedAppEvent({
-          routeId: assignment.routeId.value,
-          tenantId: context.tenantId,
-        }),
+      const route = await this.routeRepository.findById(
+        context.tenantId,
+        assignment.routeId,
       );
+      // A started or cancelled route must not get a new proposal.
+      if (route?.aggregate.status === RouteStatus.Planned) {
+        await this.internalApplicationEventBus.publish(
+          routeInputChangedAppEvent({
+            routeId: assignment.routeId.value,
+            tenantId: context.tenantId,
+          }),
+        );
+      }
 
       return { result: assignment.routeId.value, eventsFrom: [assignment] };
     });

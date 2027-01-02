@@ -5,14 +5,18 @@ import type { ProblemDetails } from "../problem-details";
 const API_BASE_PATH = "/api/v1";
 const PROBLEM_TYPE_PREFIX = "urn:problem:logistics:";
 
-type QueryParams = Readonly<Record<string, string | number | undefined>>;
+type QueryParams = Readonly<
+  Record<string, string | number | readonly string[] | undefined>
+>;
 
 interface ApiRequestOptions {
   readonly method?: "GET" | "POST" | "PUT" | "DELETE";
-  /** Query parameters. Undefined values are left out. */
+  /** Query parameters. Undefined values are left out, and lists are repeated. */
   readonly params?: QueryParams;
   readonly body?: unknown;
   readonly signal?: AbortSignal;
+  /** Overrides the token of the current session. */
+  readonly accessToken?: string;
 }
 
 export class ApiError extends Error {
@@ -40,11 +44,16 @@ export class ApiError extends Error {
 
 export async function apiRequest<T = void>(
   path: `/${string}`,
-  { method = "GET", params, body, signal }: ApiRequestOptions = {},
+  {
+    method = "GET",
+    params,
+    body,
+    signal,
+    accessToken = getSession()?.accessToken,
+  }: ApiRequestOptions = {},
 ): Promise<T> {
   const headers = new Headers();
-  const session = getSession();
-  if (session) headers.set("authorization", `Bearer ${session.accessToken}`);
+  if (accessToken) headers.set("authorization", `Bearer ${accessToken}`);
   if (body !== undefined) headers.set("content-type", "application/json");
 
   const response = await fetch(
@@ -69,7 +78,10 @@ export async function apiRequest<T = void>(
 function toQueryString(params: QueryParams = {}): string {
   const search = new URLSearchParams();
   for (const [name, value] of Object.entries(params)) {
-    if (value !== undefined) search.set(name, String(value));
+    if (value === undefined) continue;
+    for (const item of Array.isArray(value) ? value : [value]) {
+      search.append(name, String(item));
+    }
   }
   return search.size > 0 ? `?${search}` : "";
 }

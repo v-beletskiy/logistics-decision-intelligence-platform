@@ -5,6 +5,7 @@ import { dimensionsSchema } from "../../../../../../../shared/infra/validation/v
 import { weightSchema } from "../../../../../../../shared/infra/validation/value-objects/measurement/index.js";
 import { addVehicleCompartmentRequestSchema } from "./add-vehicle-compartment.schema.js";
 import { changeVehicleAvailabilityRequestSchema } from "./change-vehicle-availability.schema.js";
+import { searchVehiclesRequestSchema } from "./search-vehicles.schema.js";
 import { registerVehicleRequestSchema } from "./register-vehicle.schema.js";
 import { updateVehicleCompartmentRequestSchema } from "./update-vehicle-compartment.schema.js";
 import { updateVehicleDetailsRequestSchema } from "./update-vehicle-details.schema.js";
@@ -14,6 +15,7 @@ import { vehicleRouteParamsSchema } from "./vehicle-route-params.schema.js";
 export {
   addVehicleCompartmentRequestSchema,
   changeVehicleAvailabilityRequestSchema,
+  searchVehiclesRequestSchema,
   registerVehicleRequestSchema,
   updateVehicleCompartmentRequestSchema,
   updateVehicleDetailsRequestSchema,
@@ -32,6 +34,15 @@ const vehicleSchemas = new SchemaRegistry([
   addVehicleCompartmentRequestSchema,
   updateVehicleCompartmentRequestSchema,
 ]);
+
+const vehicleSearchSchemas = new SchemaRegistry([searchVehiclesRequestSchema], {
+  coerceTypes: true,
+});
+
+export const searchVehiclesRequestPipe = new JsonSchemaPipe(
+  vehicleSearchSchemas,
+  searchVehiclesRequestSchema,
+);
 
 export const vehicleRouteParamsPipe = new JsonSchemaPipe(
   vehicleSchemas,

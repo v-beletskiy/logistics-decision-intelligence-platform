@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CircleCheck } from "lucide-react";
 
 import type { Recommendation } from "@/shared/domain/recommendation/recommendation";
-import { routeRecommendationsQuery } from "@/shared/domain/recommendation/recommendation-queries";
+import { routeProposalsQuery } from "@/shared/domain/recommendation/recommendation-queries";
 import { RoutePath } from "@/shared/domain/route/components/route-path";
 import { RouteStatusBadge } from "@/shared/domain/route/components/route-status-badge";
 import type { RouteDetails } from "@/shared/domain/route/route";
@@ -25,19 +25,19 @@ import { findProposal } from "../../domain/route-plan/route-plan";
 
 export function RouteReviewPage({ routeId }: { readonly routeId: string }) {
   const route = useQuery(routeQuery(routeId));
-  const recommendations = useQuery(routeRecommendationsQuery(routeId));
-  const failed = [route, recommendations].find(({ data, error }) =>
+  const proposals = useQuery(routeProposalsQuery(routeId));
+  const failed = [route, proposals].find(({ data, error }) =>
     Boolean(error && !data),
   );
 
   return (
     <Page>
       <BackLink fallback={{ label: "Routes", to: "/routes" }} />
-      {route.data && recommendations.data && (
+      {route.data && proposals.data && (
         <RouteReview
           key={routeId}
           route={route.data}
-          recommendations={recommendations.data}
+          proposals={proposals.data.items}
           now={new Date(route.dataUpdatedAt)}
         />
       )}
@@ -49,7 +49,7 @@ export function RouteReviewPage({ routeId }: { readonly routeId: string }) {
           onRetry={() => void failed.refetch()}
         />
       )}
-      {!failed && (route.isPending || recommendations.isPending) && (
+      {!failed && (route.isPending || proposals.isPending) && (
         <RouteReviewSkeleton />
       )}
     </Page>
@@ -58,15 +58,15 @@ export function RouteReviewPage({ routeId }: { readonly routeId: string }) {
 
 interface RouteReviewProps {
   readonly route: RouteDetails;
-  readonly recommendations: readonly Recommendation[];
+  readonly proposals: readonly Recommendation[];
   readonly now: Date;
 }
 
-function RouteReview({ route, recommendations, now }: RouteReviewProps) {
+function RouteReview({ route, proposals, now }: RouteReviewProps) {
   // Kept here because the card disappears once its proposal is decided.
   const decide = useDecideProposal();
   const { reference, status, stops, assignment } = route;
-  const proposal = findProposal(recommendations);
+  const proposal = findProposal(proposals);
   const isDecidingProposal =
     proposal !== undefined &&
     decide.variables?.recommendationId === proposal.id;
@@ -91,6 +91,12 @@ function RouteReview({ route, recommendations, now }: RouteReviewProps) {
       {decide.isSuccess && !proposal && (
         <DecisionMessage decision={decide.variables.decision} />
       )}
+      {decide.isError && !isDecidingProposal && (
+        <p role="alert" className="text-destructive">
+          That proposal is no longer open, so your decision was not saved. The
+          route may have changed.
+        </p>
+      )}
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <aside
           aria-label="Proposal"
@@ -111,7 +117,7 @@ function RouteReview({ route, recommendations, now }: RouteReviewProps) {
                   decide.mutate({ recommendationId: proposal.id, decision })
                 }
               />
-              <AnalysisCard analysis={proposal.analysis} />
+              <AnalysisCard proposal={proposal} />
             </>
           ) : (
             <Card>

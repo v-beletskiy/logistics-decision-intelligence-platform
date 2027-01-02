@@ -27,6 +27,21 @@ test("applies declared configuration defaults and coerces numeric environment va
   assert.equal(config.authentication.privateKeyPem, "private key");
 });
 
+test("keeps demo tenants off unless they are enabled", () => {
+  const isEnabled = (value?: string) => {
+    const config = createAppConfig({
+      ...validEnvironment,
+      DEMO_TENANTS_ENABLED: value,
+    });
+    return config.processRole === "api" && config.demoTenants.enabled;
+  };
+
+  assert.equal(isEnabled(), false);
+  assert.equal(isEnabled("false"), false);
+  assert.equal(isEnabled("true"), true);
+  assert.throws(() => isEnabled("yes"), AppConfigurationError);
+});
+
 test("accepts one explicit process role", () => {
   const config = createAppConfig({
     ...validEnvironment,

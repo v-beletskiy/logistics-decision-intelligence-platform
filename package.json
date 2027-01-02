@@ -8,6 +8,7 @@
     "docker:compose": "docker compose --env-file infrastructure/development/.env -f infrastructure/development/docker-compose.yml",
     "docker:up": "pnpm docker:compose up --build --watch",
     "docker:down": "pnpm docker:compose down",
+    "docker:map:prepare": "pnpm docker:compose run --rm --build osrm-map",
     "docker:db:migrate:core-platform": "pnpm docker:compose run --rm --build core-platform-migrations",
     "docker:db:migrate:ai-platform": "pnpm docker:compose run --rm --build ai-platform-migrations",
     "docker:db:codegen:core-platform": "pnpm docker:compose run --rm --no-deps -v \"$PWD/apps/core-platform/src:/workspace/apps/core-platform/src\" core-platform-api pnpm --filter @logistics-decision-intelligence/core-platform db:codegen",

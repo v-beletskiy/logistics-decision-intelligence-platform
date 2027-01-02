@@ -16,6 +16,7 @@ from support.builders import (
 
 from ai_platform.bounded_contexts.ai_platform.modules.recommendation_analysis.app.recommendation_analysis_integration_events import (
     RecommendationAnalysisCompleted,
+    RecommendationAnalysisFailed,
 )
 from ai_platform.bounded_contexts.ai_platform.modules.recommendation_analysis.infra.messaging.contracts import (
     RecommendationAnalysisContracts,
@@ -114,6 +115,25 @@ def test_encodes_a_completion_that_meets_the_v2_contract(
             "description": "Stop 3 arrives two minutes before its window closes.",
         }
     ]
+
+
+def test_encodes_a_failure_that_meets_the_v1_contract(
+    contracts: RecommendationAnalysisContracts,
+) -> None:
+    event = contracts.encode(
+        RecommendationAnalysisFailed(
+            tenant_id=TENANT_ID,
+            request_event_id=REQUEST_EVENT_ID,
+            recommendation_id=RECOMMENDATION_ID,
+        )
+    )
+
+    assert event["type"] == "recommendation-analysis.failed.v1"
+    assert event["tenantid"] == TENANT_ID
+    assert event["data"] == {
+        "recommendationId": RECOMMENDATION_ID,
+        "requestEventId": REQUEST_EVENT_ID,
+    }
 
 
 def test_rejects_a_completion_beyond_the_contract_limits(

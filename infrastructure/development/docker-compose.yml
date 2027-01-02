@@ -277,13 +277,21 @@ services:
     restart: unless-stopped
 
   osrm:
-    image: ghcr.io/project-osrm/osrm-backend
-    command: osrm-routed --algorithm mld /data/france-latest.osrm
+    image: ghcr.io/project-osrm/osrm-backend@sha256:3ac496ff8fd7e1af53846179d73d06a97f719c8ad2217d008ed868942398665c
+    command: osrm-routed --algorithm mld /data/northern-france.osrm
     volumes:
       - osrm-data:/data
     ports:
       - "127.0.0.1:${OSRM_PORT:-5000}:5000"
     restart: unless-stopped
+
+  # Runs once, through `pnpm docker:map:prepare`.
+  osrm-map:
+    build: ./osrm
+    profiles:
+      - setup
+    volumes:
+      - osrm-data:/data
 
   vroom:
     image: ghcr.io/vroom-project/vroom-docker:v1.15.0

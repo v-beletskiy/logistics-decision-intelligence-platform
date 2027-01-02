@@ -75,7 +75,8 @@ Future versions may introduce device management and per-device logout.
 Users are provisioned by
 an authenticated administration workflow; until that workflow exists, the first
 tenant administrator is provisioned through a dedicated CLI. Public sign-up is
-not exposed.
+not exposed. [Demo tenants](../core-platform/0004-demo-tenants.md) are the only exception, and
+they are off by default.
 
 ---
 

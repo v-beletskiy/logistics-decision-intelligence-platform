@@ -13,3 +13,11 @@ class RecommendationAnalysisCompleted(IntegrationEvent):
     request_event_id: str
     recommendation_id: str
     analysis: RecommendationAnalysis
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RecommendationAnalysisFailed(IntegrationEvent):
+    """No analysis will follow for the request, unless someone replays it."""
+
+    request_event_id: str
+    recommendation_id: str

@@ -18,4 +18,4 @@
 
 Reassignment follows the same policy boundary and is idempotent when the
 resource is unchanged. Cancelling publishes `RouteInputChangedApplicationEvent`
-because it changes Route planning input.
+while the Route is still planned.

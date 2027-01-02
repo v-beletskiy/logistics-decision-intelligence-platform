@@ -6,8 +6,10 @@ import type { UseCaseRequest } from "../../../../../../../shared/modules/access-
 import { AggregateNotFoundException } from "../../../../../../../shared/app/app.exceptions.js";
 import { CommandHandler } from "../../../../../../../shared/app/handlers/command-handler.js";
 import { DomainEventBus } from "../../../../../../../shared/app/messaging/domain-event-bus.js";
+import { InternalApplicationEventBus } from "../../../../../../../shared/app/messaging/internal-application-event-bus.js";
 import { TrxManager } from "../../../../../../../shared/app/trx/trx-manager.js";
 import { AssignmentRepository } from "../../../../assignment/domain/assignment.repository.js";
+import { routePlanningClosedAppEvent } from "../../../../../public-api/events/route-planning-closed.application-event.js";
 import { RouteId } from "../../../domain/route-id.js";
 import { RouteRepository } from "../../../domain/route.repository.js";
 import { StartRouteCommand } from "./start-route.command.js";
@@ -17,6 +19,7 @@ export class StartRouteHandler extends CommandHandler {
   constructor(
     private readonly routeRepository: RouteRepository,
     private readonly assignmentRepository: AssignmentRepository,
+    private readonly internalApplicationEventBus: InternalApplicationEventBus,
     trxManager: TrxManager,
     domainEventBus: DomainEventBus,
   ) {
@@ -40,6 +43,13 @@ export class StartRouteHandler extends CommandHandler {
         );
       loadedRoute.aggregate.start(hasRunningAssignment);
       await this.routeRepository.save(context.tenantId, loadedRoute);
+
+      await this.internalApplicationEventBus.publish(
+        routePlanningClosedAppEvent({
+          tenantId: context.tenantId,
+          routeId: loadedRoute.aggregate.id.value,
+        }),
+      );
 
       return { result: undefined, eventsFrom: [loadedRoute.aggregate] };
     });

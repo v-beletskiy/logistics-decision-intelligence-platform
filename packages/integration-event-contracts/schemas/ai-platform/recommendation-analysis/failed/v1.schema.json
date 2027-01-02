@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:logistics-decision-intelligence:ai-platform:recommendation-analysis:failed:v1",
+  "x-event-type": "recommendation-analysis.failed.v1",
+  "title": "RecommendationAnalysisFailedV1Payload",
+  "description": "The AI Platform gave up on an analysis request. No analysis follows unless the request is replayed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["recommendationId", "requestEventId"],
+  "properties": {
+    "recommendationId": { "type": "string", "format": "uuid" },
+    "requestEventId": { "type": "string", "format": "uuid" }
+  }
+}

@@ -20,6 +20,8 @@ const contractsManifestPath = path.resolve(
 );
 const eventTypePattern =
   /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+\.v[1-9][0-9]*$/;
+const bannerComment =
+  "/* This file is generated from JSON Schema. Do not edit it manually. */";
 // eslint-disable-next-line no-undef
 const checkOnly = process.argv.includes("--check");
 const staleOutputs = [];
@@ -33,6 +35,7 @@ for (const schemaPath of await findSchemas(schemasRoot)) {
   const outputPath = path.join(outputRoot, relativePath);
   const generated = await compileFromFile(schemaPath, {
     cwd: path.dirname(schemaPath),
+    bannerComment,
     unknownAny: true,
   });
 
@@ -159,7 +162,7 @@ function generateIntegrationContracts(contracts) {
     });
 
   return [
-    "/* This file is generated from JSON Schema. Do not edit it manually. */",
+    bannerComment,
     'import { defineContract } from "../contract.js";',
     "",
     declarations.join("\n\n"),

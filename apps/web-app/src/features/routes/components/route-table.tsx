@@ -9,6 +9,7 @@ import {
 import { RoutePath } from "@/shared/domain/route/components/route-path";
 import { RouteStatusBadge } from "@/shared/domain/route/components/route-status-badge";
 import type { RouteSummary } from "@/shared/domain/route/route";
+import type { PageLink } from "@/shared/layout/back-link";
 import { formatDateTime } from "@/shared/lib/format/format";
 import { Badge } from "@/shared/ui/badge/badge";
 import {
@@ -19,17 +20,15 @@ import {
   TableRow,
 } from "@/shared/ui/table";
 
-import type { RouteView } from "../domain/route-views";
-
 interface RouteTableProps {
   readonly routes: readonly RouteSummary[];
   readonly proposals: readonly PendingRecommendation[];
-  /** The view to return to from a route. */
-  readonly view: RouteView;
+  /** The list to return to from a route. */
+  readonly origin: PageLink;
   readonly now: Date;
 }
 
-export function RouteTable({ routes, proposals, view, now }: RouteTableProps) {
+export function RouteTable({ routes, proposals, origin, now }: RouteTableProps) {
   return (
     <Table caption="Routes">
       <TableHeader>
@@ -56,7 +55,7 @@ export function RouteTable({ routes, proposals, view, now }: RouteTableProps) {
             key={route.id}
             route={route}
             proposal={proposals.find((item) => item.route.id === route.id)}
-            view={view}
+            origin={origin}
             now={now}
           />
         ))}
@@ -68,12 +67,12 @@ export function RouteTable({ routes, proposals, view, now }: RouteTableProps) {
 interface RouteRowProps {
   readonly route: RouteSummary;
   readonly proposal?: PendingRecommendation;
-  /** The view to return to from the route. */
-  readonly view: RouteView;
+  /** The list to return to from the route. */
+  readonly origin: PageLink;
   readonly now: Date;
 }
 
-function RouteRow({ route, proposal, view, now }: RouteRowProps) {
+function RouteRow({ route, proposal, origin, now }: RouteRowProps) {
   const { assignment } = route;
   return (
     <TableRow>
@@ -81,9 +80,7 @@ function RouteRow({ route, proposal, view, now }: RouteRowProps) {
         <Link
           to="/routes/$routeId"
           params={{ routeId: route.id }}
-          state={{
-            origin: { label: "Routes", to: "/routes", search: { view } },
-          }}
+          state={{ origin }}
           className={rowLinkClassName}
         >
           <RoutePath from={route.originCity} to={route.destinationCity} />

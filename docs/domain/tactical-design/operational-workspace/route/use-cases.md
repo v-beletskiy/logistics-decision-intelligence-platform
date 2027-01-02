@@ -10,6 +10,8 @@
 | `StartRouteStopCommand` | Mark the next permitted stop as active. |
 | `RecordRouteStopArrivalCommand` | Record arrival at the active stop. |
 | `RecordRouteStopDepartureCommand` | Complete the active stop and advance Route progression. |
+| `SearchRoutesQuery` | Return one page of Routes with their crew, optionally by status. |
+| `GetRouteDetailsQuery` | Return one Route with its stops and Shipment references. |
 | `GetRouteAnalysisContextQuery` | Return the read projection required for recommendation analysis. |
 
 ## Create Route
@@ -29,6 +31,11 @@ preserves the first stop, keeps each pickup before its delivery, and orders the
 stop times consistently. Update the stop sequences and planned times in the
 acceptance transaction.
 
+## Start or Cancel Route
+
+Both publish `RoutePlanningClosedApplicationEvent`, because the plan can no longer
+change.
+
 ## Execute Route Stop
 
 The handler locks the Route and addressed RouteStop in a stable order. Arrival
@@ -41,3 +48,8 @@ Operational Workspace implements its public `RoutePlanningSnapshotQuery` by
 mapping the internal Route read model to `orderedStops` and an opaque
 `inputVersion` fingerprint derived from the planning inputs. The
 contract does not contain optimization-specific concepts.
+
+## Public Route Summaries
+
+`RouteSummariesQuery` returns the reference, first and last city, stop count, and
+start of several Routes at once.

@@ -69,7 +69,8 @@ export class AcceptRecommendationHandler extends CommandHandler {
         throw new InvalidRecommendationOptimizationException();
       }
 
-      await this.recommendations.save(tenantId, loaded);
+      // Applying the plan locks the route. Commands that expire recommendations
+      // lock the route first too, so the order here prevents a deadlock.
       await this.applicationEventBus.publish(
         recommendationAcceptedAppEvent({
           tenantId,
@@ -81,6 +82,7 @@ export class AcceptRecommendationHandler extends CommandHandler {
           })),
         }),
       );
+      await this.recommendations.save(tenantId, loaded);
       return { result: undefined, eventsFrom: [recommendation] };
     });
   }

@@ -1,11 +1,13 @@
 import { delay, type RequestHandler } from "msw";
 import { http, HttpResponse } from "msw/http";
 
+import type { Page } from "@/shared/api/page";
 import type {
   RouteDetails,
   RouteSummary,
   StopOperationType,
 } from "@/shared/domain/route/route";
+import type { Shipment, ShipmentStage } from "@/shared/domain/shipment/shipment";
 
 import {
   createDatabase,
@@ -14,7 +16,6 @@ import {
   pendingRecommendations,
   routeSummary,
   type StoredRoute,
-  visibleRecommendations,
 } from "./database";
 
 const API = "*/api/v1";
@@ -24,6 +25,20 @@ let database = createDatabase();
 /** Undoes every change, so that tests do not affect each other. */
 export function resetDatabase(): void {
   database = createDatabase();
+}
+
+/** Copies a waiting shipment, so that tests can fill more than one page. */
+export function addWaitingShipments(count: number): void {
+  const template = database.shipments.find(
+    (shipment) => stageOf(shipment) === "WAITING_FOR_ROUTE",
+  )!;
+  for (let index = 0; index < count; index += 1) {
+    database.shipments.push({
+      ...template,
+      id: mockId("shipment", 9000 + index),
+      reference: `SH-${9000 + index}`,
+    });
+  }
 }
 
 interface CreateRouteBody {
@@ -62,19 +77,27 @@ export const handlers: RequestHandler[] = [
     });
   }),
 
+  http.post(`${API}/demo-tenants`, async () => {
+    await delay();
+    return HttpResponse.json(
+      {
+        accessToken: "mock-demo-token",
+        tokenType: "Bearer",
+        expiresIn: 60 * 60,
+      },
+      { status: 201 },
+    );
+  }),
+
   http.get(`${API}/recommendations`, ({ request }) => {
     const now = new Date();
-    const routeId = new URL(request.url).searchParams.get("routeId");
-    if (routeId === null) {
-      return HttpResponse.json({
-        items: pendingRecommendations(now, database),
-      });
-    }
-    return HttpResponse.json({
-      items: visibleRecommendations(database, now).filter(
-        (recommendation) => recommendation.routeId === routeId,
-      ),
-    });
+    const search = new URL(request.url).searchParams;
+    const routeIds = search.getAll("routeIds");
+    // The web app only ever asks for pending recommendations.
+    const pending = pendingRecommendations(now, database).filter(
+      ({ route }) => routeIds.length === 0 || routeIds.includes(route.id),
+    );
+    return pageOf(pending, search);
   }),
 
   http.put(`${API}/recommendations/:id/acceptance`, async ({ params }) => {
@@ -111,15 +134,20 @@ export const handlers: RequestHandler[] = [
     return noContent();
   }),
 
-  http.get(`${API}/routes`, () => {
+  http.get(`${API}/routes`, ({ request }) => {
+    const search = new URL(request.url).searchParams;
+    const statuses = search.getAll("statuses");
     const items = database.routes
+      .filter(
+        ({ status }) => statuses.length === 0 || statuses.includes(status),
+      )
       .map((route): RouteSummary => ({
         ...routeSummary(route),
         status: route.status,
         assignment: assignmentOf(route),
       }))
       .toSorted((a, b) => a.startsAt.localeCompare(b.startsAt));
-    return HttpResponse.json({ items });
+    return pageOf(inDirection(items, search), search);
   }),
 
   http.get(`${API}/routes/:id`, ({ params }) => {
@@ -198,25 +226,49 @@ export const handlers: RequestHandler[] = [
     return HttpResponse.json({ id: crypto.randomUUID() }, { status: 201 });
   }),
 
-  http.get(`${API}/shipments`, () =>
-    HttpResponse.json({ items: database.shipments }),
+  http.get(`${API}/shipments`, ({ request }) => {
+    const search = new URL(request.url).searchParams;
+    const stage = search.get("stage");
+    const items = database.shipments
+      .filter((shipment) => stage === null || stageOf(shipment) === stage)
+      .toSorted((a, b) =>
+        a.pickup.timeWindow.start.localeCompare(b.pickup.timeWindow.start),
+      );
+    return pageOf(inDirection(items, search), search);
+  }),
+
+  http.get(`${API}/vehicles`, ({ request }) =>
+    pageOf(database.vehicles, new URL(request.url).searchParams),
   ),
 
-  http.get(`${API}/vehicles`, () =>
-    HttpResponse.json({ items: database.vehicles }),
-  ),
-
-  http.get(`${API}/drivers`, () =>
-    HttpResponse.json({
-      mode: "page",
-      items: database.drivers,
-      page: 1,
-      pageSize: 100,
-      totalItems: database.drivers.length,
-      totalPages: 1,
-    }),
+  http.get(`${API}/drivers`, ({ request }) =>
+    pageOf(database.drivers, new URL(request.url).searchParams),
   ),
 ];
+
+function pageOf<T>(items: readonly T[], search: URLSearchParams) {
+  const page = Number(search.get("page") ?? 1);
+  const pageSize = Number(search.get("pageSize") ?? 25);
+  return HttpResponse.json({
+    items: items.slice((page - 1) * pageSize, page * pageSize),
+    page,
+    pageSize,
+    totalItems: items.length,
+    totalPages: Math.ceil(items.length / pageSize),
+  } satisfies Page<T>);
+}
+
+function inDirection<T>(
+  items: readonly T[],
+  search: URLSearchParams,
+): readonly T[] {
+  return search.get("direction") === "desc" ? items.toReversed() : items;
+}
+
+function stageOf({ status, route }: Shipment): ShipmentStage {
+  if (status === "COMPLETED" || status === "CANCELLED") return "CLOSED";
+  return status === "CREATED" && !route ? "WAITING_FOR_ROUTE" : "ON_ROUTE";
+}
 
 function findRoute(id: unknown) {
   return database.routes.find((route) => route.id === id);

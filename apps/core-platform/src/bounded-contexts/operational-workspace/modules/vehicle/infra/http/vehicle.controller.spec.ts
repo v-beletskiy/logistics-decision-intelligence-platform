@@ -2,6 +2,11 @@ import * as assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 
+import {
+  createPageResult,
+  type PagePagination,
+  type PageResult,
+} from "@logistics-decision-intelligence/querying";
 import { Global, Module, VersioningType } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import {
@@ -29,8 +34,14 @@ import { ReturnVehicleFromMaintenanceHandler } from "../../app/commands/return-v
 import { SendVehicleToMaintenanceHandler } from "../../app/commands/send-vehicle-to-maintenance/send-vehicle-to-maintenance.handler.js";
 import { UpdateVehicleCompartmentHandler } from "../../app/commands/update-vehicle-compartment/update-vehicle-compartment.handler.js";
 import { UpdateVehicleDetailsHandler } from "../../app/commands/update-vehicle-details/update-vehicle-details.handler.js";
+import {
+  VehicleReadStore,
+  type VehicleListItem,
+  type VehicleSearchCriteria,
+} from "../../app/ports/vehicle-read-store.js";
+import { SearchVehiclesHandler } from "../../app/queries/search-vehicles/search-vehicles.handler.js";
 import { VehicleId } from "../../domain/vehicle-id.js";
-import { Vehicle } from "../../domain/vehicle.aggregate.js";
+import { Vehicle, VehicleStatus } from "../../domain/vehicle.aggregate.js";
 import {
   VehicleRepository,
   type LoadedVehicle,
@@ -58,6 +69,7 @@ const testConfig: AppConfig = {
     privateKeyPem: privateKey,
     publicKeyPem: publicKey,
   },
+  demoTenants: { enabled: false },
   messaging: {
     rabbitMqUrl: "amqp://unused",
     reconnectDelayMs: 1,
@@ -121,6 +133,22 @@ class InMemoryVehicleRepository extends VehicleRepository {
   }
 }
 
+class StubVehicleReadStore extends VehicleReadStore {
+  async search(
+    { tenantId: tenant, status }: VehicleSearchCriteria,
+    pagination: PagePagination,
+  ): Promise<PageResult<VehicleListItem>> {
+    const item = {
+      id: tenant,
+      registrationNumber: "AA1234BC",
+      status: status ?? VehicleStatus.Unavailable,
+      maxWeightKg: 2_000,
+      maxVolumeM3: 20,
+    };
+    return createPageResult(pagination, [item], 1);
+  }
+}
+
 @Module({
   imports: [TestConfigModule, AccessControlModule],
   controllers: [VehicleController],
@@ -135,6 +163,8 @@ class InMemoryVehicleRepository extends VehicleRepository {
     AddVehicleCompartmentHandler,
     UpdateVehicleCompartmentHandler,
     RemoveVehicleCompartmentHandler,
+    SearchVehiclesHandler,
+    { provide: VehicleReadStore, useClass: StubVehicleReadStore },
     { provide: VehicleRepository, useClass: InMemoryVehicleRepository },
     { provide: TrxManager, useClass: InMemoryTrxManager },
     { provide: DomainEventBus, useClass: DiscardingDomainEventBus },
@@ -213,6 +243,40 @@ test("Vehicle HTTP slice authenticates, validates, authorizes and executes every
       })
     ).accessToken;
     const authorization = { authorization: `Bearer ${plannerToken}` };
+
+    const available = await app.inject({
+      method: "GET",
+      url: "/api/v1/vehicles?status=AVAILABLE",
+      headers: authorization,
+    });
+    assert.equal(available.statusCode, 200);
+    assert.deepEqual(available.json(), {
+      mode: "page",
+      page: 1,
+      pageSize: 25,
+      totalItems: 1,
+      totalPages: 1,
+      items: [
+        {
+          id: tenantId,
+          registrationNumber: "AA1234BC",
+          status: "AVAILABLE",
+          maxWeightKg: 2_000,
+          maxVolumeM3: 20,
+        },
+      ],
+    });
+    const unknownStatus = await app.inject({
+      method: "GET",
+      url: "/api/v1/vehicles?status=PARKED",
+      headers: authorization,
+    });
+    assert.equal(unknownStatus.statusCode, 400);
+    const anonymousList = await app.inject({
+      method: "GET",
+      url: "/api/v1/vehicles",
+    });
+    assert.equal(anonymousList.statusCode, 401);
 
     const unauthenticated = await app.inject({
       method: "POST",

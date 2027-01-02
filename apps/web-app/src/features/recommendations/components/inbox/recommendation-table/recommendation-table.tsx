@@ -191,15 +191,18 @@ function RecommendationRow({
 }
 
 function AnalysisCell({
-  recommendation: { analysis },
+  recommendation: { analysis, analysisStatus },
 }: {
   readonly recommendation: PendingRecommendation;
 }) {
   if (!analysis) {
+    const hasFailed = analysisStatus === "FAILED";
     return (
       <>
-        <p>In progress</p>
-        <CellDetail>You can already decide</CellDetail>
+        <p>{hasFailed ? "Not available" : "In progress"}</p>
+        <CellDetail>
+          {hasFailed ? "You can still decide" : "You can already decide"}
+        </CellDetail>
       </>
     );
   }
@@ -214,10 +217,16 @@ function AnalysisCell({
 }
 
 function ConfidenceCell({
-  recommendation: { analysis },
+  recommendation: { analysis, analysisStatus },
 }: {
   readonly recommendation: PendingRecommendation;
 }) {
-  if (!analysis) return <CellDetail>Not rated yet</CellDetail>;
+  if (!analysis) {
+    return (
+      <CellDetail>
+        {analysisStatus === "FAILED" ? "Not rated" : "Not rated yet"}
+      </CellDetail>
+    );
+  }
   return <ConfidenceMeter confidence={analysis.confidence} />;
 }

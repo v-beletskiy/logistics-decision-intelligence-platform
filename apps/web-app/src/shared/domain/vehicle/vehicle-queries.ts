@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 
 import { apiRequest } from "@/shared/api/api-client/api-client";
+import { fetchAllPages, MAX_PAGE_SIZE, type Page } from "@/shared/api/page";
 
 import type { Vehicle, VehicleStatus } from "./vehicle";
 
@@ -14,19 +15,15 @@ export const vehicleKeys = {
     [...vehicleKeys.all, "list", filters] as const,
 };
 
-interface VehiclesResponse {
-  readonly items: readonly Vehicle[];
-}
-
-/** Core Platform does not serve this yet. It only has vehicle commands. */
+/** Every matching vehicle, because the user picks one from the whole list. */
 export const vehiclesQuery = (filters: VehicleFilters = {}) =>
   queryOptions({
     queryKey: vehicleKeys.list(filters),
-    queryFn: async ({ signal }) => {
-      const { items } = await apiRequest<VehiclesResponse>("/vehicles", {
-        params: { ...filters },
-        signal,
-      });
-      return items;
-    },
+    queryFn: ({ signal }) =>
+      fetchAllPages((page) =>
+        apiRequest<Page<Vehicle>>("/vehicles", {
+          params: { ...filters, page, pageSize: MAX_PAGE_SIZE },
+          signal,
+        }),
+      ),
   });

@@ -36,7 +36,8 @@ export interface Recommendation {
   readonly score: number;
   readonly proposedRouteStops?: readonly ProposedRouteStop[];
   readonly facts: readonly RecommendationFact[];
-  readonly analysisStatus: "PENDING" | "COMPLETED";
+  /** A failed analysis does not arrive later, so nobody should wait for it. */
+  readonly analysisStatus: "PENDING" | "COMPLETED" | "FAILED";
   readonly analysis?: RecommendationAnalysis;
 }
 

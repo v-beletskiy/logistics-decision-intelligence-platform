@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 
 import { apiRequest } from "@/shared/api/api-client/api-client";
+import { MAX_PAGE_SIZE, type Page } from "@/shared/api/page";
 
 import type {
   PendingRecommendation,
@@ -8,50 +9,58 @@ import type {
   RecommendationStatus,
 } from "./recommendation";
 
-interface RecommendationFilters {
-  readonly routeId?: string;
-  readonly status?: RecommendationStatus;
+interface PendingRecommendationSearch {
+  /** Leave out for the proposals of every route. */
+  readonly routeIds?: readonly string[];
+  readonly page?: number;
+}
+
+interface RecommendationParams extends PendingRecommendationSearch {
+  readonly statuses?: readonly RecommendationStatus[];
+  readonly pageSize?: number;
 }
 
 export const recommendationKeys = {
   all: ["recommendations"] as const,
-  list: (filters: RecommendationFilters) =>
-    [...recommendationKeys.all, "list", filters] as const,
+  list: (params: RecommendationParams) =>
+    [...recommendationKeys.all, "list", params] as const,
 };
 
-interface RecommendationsResponse<T extends Recommendation> {
-  readonly items: readonly T[];
-}
-
-/**
- * Core Platform does not serve this yet. Its `GET /recommendations` requires a
- * `routeId` and returns neither the route summary nor `createdAt`.
- */
-export const pendingRecommendationsQuery = () => {
-  const filters = { status: "PENDING" } satisfies RecommendationFilters;
+export const pendingRecommendationsQuery = ({
+  routeIds,
+  page = 1,
+}: PendingRecommendationSearch = {}) => {
+  const params = {
+    statuses: ["PENDING"],
+    routeIds,
+    page,
+    // The inbox puts urgent proposals first, which needs as many as possible.
+    pageSize: MAX_PAGE_SIZE,
+  } satisfies RecommendationParams;
   return queryOptions({
-    queryKey: recommendationKeys.list(filters),
-    queryFn: async ({ signal }) => {
-      const { items } = await apiRequest<
-        RecommendationsResponse<PendingRecommendation>
-      >("/recommendations", { params: filters, signal });
-      return items;
-    },
-    refetchInterval: 30_000,
+    queryKey: recommendationKeys.list(params),
+    queryFn: ({ signal }) =>
+      apiRequest<Page<PendingRecommendation>>("/recommendations", {
+        params,
+        signal,
+      }),
+    refetchInterval: ({ state }) =>
+      isWaiting(state.data?.items) ? 5_000 : 30_000,
   });
 };
 
-export const routeRecommendationsQuery = (routeId: string) => {
-  const filters = { routeId } satisfies RecommendationFilters;
-  return queryOptions({
-    queryKey: recommendationKeys.list(filters),
-    queryFn: async ({ signal }) => {
-      const { items } = await apiRequest<
-        RecommendationsResponse<Recommendation>
-      >("/recommendations", { params: filters, signal });
-      return items;
-    },
+/** Proposals or their analysis are likely to arrive soon. */
+function isWaiting(items: readonly Recommendation[] = []): boolean {
+  return (
+    items.length === 0 ||
+    items.some(({ analysisStatus }) => analysisStatus === "PENDING")
+  );
+}
+
+/** The open proposals of the route that the user is looking at. */
+export const routeProposalsQuery = (routeId: string) =>
+  queryOptions({
+    ...pendingRecommendationsQuery({ routeIds: [routeId] }),
     // Proposals and their analysis arrive while the page is open.
     refetchInterval: 10_000,
   });
-};

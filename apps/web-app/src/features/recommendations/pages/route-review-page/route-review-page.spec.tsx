@@ -3,7 +3,7 @@ import { delay } from "msw";
 import { http, HttpResponse } from "msw/http";
 import { beforeEach, expect, it } from "vitest";
 
-import { mockId } from "@/mocks/database";
+import { mockId, pendingRecommendations } from "@/mocks/database";
 import { server } from "@/mocks/server";
 import { renderApp, signIn } from "@/testing/render-app";
 
@@ -70,6 +70,68 @@ it("allows a decision while the analysis is still running", async () => {
 
   expect(await screen.findByText("Still in progress")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Accept" })).toBeEnabled();
+});
+
+it("asks only for the open proposals of this route", async () => {
+  let search: URLSearchParams | undefined;
+  server.use(
+    http.get("*/api/v1/recommendations", ({ request }) => {
+      search = new URL(request.url).searchParams;
+    }),
+  );
+  openRoute(1042);
+  await screen.findByRole("complementary", { name: "Proposal" });
+
+  expect(search?.getAll("statuses")).toEqual(["PENDING"]);
+  expect(search?.getAll("routeIds")).toEqual([mockId("route", 1042)]);
+});
+
+it("allows a decision when the analysis failed", async () => {
+  const routeId = mockId("route", 1047);
+  const running = pendingRecommendations().find(
+    ({ route }) => route.id === routeId,
+  );
+  server.use(
+    http.get("*/api/v1/recommendations", () =>
+      HttpResponse.json({ items: [{ ...running, analysisStatus: "FAILED" }] }),
+    ),
+  );
+  openRoute(1047);
+
+  expect(
+    await screen.findByText(/^The AI could not analyze this proposal/),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Accept" })).toBeEnabled();
+});
+
+it("explains when the proposal expired before the decision", async () => {
+  openRoute(1042);
+  const accept = await screen.findByRole("button", { name: "Accept" });
+  server.use(
+    http.put("*/api/v1/recommendations/:id/acceptance", () =>
+      HttpResponse.json(
+        {
+          type: "urn:problem:logistics:decision-intelligence.recommendation.expired-recommendation-cannot-be-accepted",
+          title: "Conflict",
+          status: 409,
+        },
+        {
+          status: 409,
+          headers: { "content-type": "application/problem+json" },
+        },
+      ),
+    ),
+    http.get("*/api/v1/recommendations", () =>
+      HttpResponse.json({ items: [] }),
+    ),
+  );
+
+  fireEvent.click(accept);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "That proposal is no longer open",
+  );
+  expect(screen.getByText("No proposal to review")).toBeInTheDocument();
 });
 
 it("applies the new order after accepting", async () => {

@@ -96,6 +96,7 @@ const testConfig: AppConfig = {
     privateKeyPem: privateKey,
     publicKeyPem: publicKey,
   },
+  demoTenants: { enabled: false },
   messaging: {
     rabbitMqUrl: "amqp://unused",
     reconnectDelayMs: 1,

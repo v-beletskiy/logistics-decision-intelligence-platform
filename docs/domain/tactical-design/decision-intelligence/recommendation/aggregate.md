@@ -8,6 +8,8 @@ Route.
 - It references one Route, Optimization, type, and status.
 - Its score and Recommendation facts are valid Domain values.
 - Only pending Recommendations may expire or receive analysis.
+- A failed analysis does not block a decision. A replayed request may still
+  complete it.
 - Accepted, rejected, and expired state transitions follow the Aggregate's
   conflict rules.
 
@@ -17,6 +19,7 @@ Route.
 - `reject()`
 - `expire()`
 - `attachAnalysis()`
+- `failAnalysis()`
 
 ## Domain Events
 

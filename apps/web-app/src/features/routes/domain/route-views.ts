@@ -1,19 +1,20 @@
-import type { RouteStatus, RouteSummary } from "@/shared/domain/route/route";
+import type { RouteSearch } from "@/shared/domain/route/route";
 
 export const routeViews = ["active", "completed", "cancelled", "all"] as const;
 
 export type RouteView = (typeof routeViews)[number];
 
-const statuses: Record<Exclude<RouteView, "all">, readonly RouteStatus[]> = {
-  active: ["DRAFT", "PLANNED", "IN_PROGRESS"],
-  completed: ["COMPLETED"],
-  cancelled: ["CANCELLED"],
+/** Work ahead starts with the next route, and past work with the latest. */
+const searches: Record<RouteView, Omit<RouteSearch, "page">> = {
+  active: {
+    statuses: ["DRAFT", "PLANNED", "IN_PROGRESS"],
+    direction: "asc",
+  },
+  completed: { statuses: ["COMPLETED"], direction: "desc" },
+  cancelled: { statuses: ["CANCELLED"], direction: "desc" },
+  all: { direction: "desc" },
 };
 
-export function routesInView(
-  routes: readonly RouteSummary[],
-  view: RouteView,
-): readonly RouteSummary[] {
-  if (view === "all") return routes;
-  return routes.filter(({ status }) => statuses[view].includes(status));
+export function routeSearch(view: RouteView, page: number): RouteSearch {
+  return { ...searches[view], page };
 }

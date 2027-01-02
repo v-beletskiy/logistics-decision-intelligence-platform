@@ -64,19 +64,20 @@ export class InvalidPaginationError extends InvalidQueryError {
   }
 }
 
-export function validatePagination(
+/** Applies the default page size and rejects values outside the limits. */
+export function composePagination(
   input: PagePaginationInput,
   options?: PaginationOptions,
 ): PagePagination;
-export function validatePagination(
+export function composePagination(
   input: CursorPaginationInput,
   options?: PaginationOptions,
 ): CursorPagination;
-export function validatePagination(
+export function composePagination(
   input: PaginationInput,
   options?: PaginationOptions,
 ): Pagination;
-export function validatePagination(
+export function composePagination(
   input: PaginationInput,
   options: PaginationOptions = {},
 ): Pagination {
@@ -122,6 +123,21 @@ export function validatePagination(
     );
   }
   return { mode: "page", page, pageSize };
+}
+
+export function createPageResult<T>(
+  { page, pageSize }: PagePagination,
+  items: readonly T[],
+  totalItems: number,
+): PageResult<T> {
+  return {
+    mode: "page",
+    items,
+    page,
+    pageSize,
+    totalItems,
+    totalPages: Math.ceil(totalItems / pageSize),
+  };
 }
 
 export function pageOffset(pagination: PagePagination): number {

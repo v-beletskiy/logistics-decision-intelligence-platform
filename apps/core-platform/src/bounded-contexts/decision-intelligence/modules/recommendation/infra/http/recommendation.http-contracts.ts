@@ -1,19 +1,19 @@
+import type { PageResult } from "@logistics-decision-intelligence/querying";
 import type { FromSchema } from "json-schema-to-ts";
 
-import type { RecommendationListItem } from "../../app/ports/recommendation-read-store.js";
+import type { RecommendationSearchItem } from "../../app/queries/search-recommendations/search-recommendations.result.js";
 import type {
-  listRecommendationsRequestSchema,
   recommendationParamsSchema,
+  searchRecommendationsRequestSchema,
 } from "./schemas/index.js";
 
-export type ListRecommendationsRequest = FromSchema<
-  typeof listRecommendationsRequestSchema
+export type SearchRecommendationsRequest = FromSchema<
+  typeof searchRecommendationsRequestSchema
 >;
+
+export type SearchRecommendationsResponse =
+  PageResult<RecommendationSearchItem>;
 
 export type RecommendationParams = FromSchema<
   typeof recommendationParamsSchema
 >;
-
-export interface ListRecommendationsResponse {
-  readonly items: readonly RecommendationListItem[];
-}

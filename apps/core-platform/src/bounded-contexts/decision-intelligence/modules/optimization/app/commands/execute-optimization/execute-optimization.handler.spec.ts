@@ -18,7 +18,10 @@ import {
 import { RouteReference } from "../../../../../domain/route-reference.js";
 import { Recommendation } from "../../../../recommendation/domain/recommendation.aggregate.js";
 import { RecommendationId } from "../../../../recommendation/domain/recommendation-id.js";
-import { RecommendationRepository } from "../../../../recommendation/domain/recommendation.repository.js";
+import {
+  RecommendationRepository,
+  type LoadedRecommendation,
+} from "../../../../recommendation/domain/recommendation.repository.js";
 import type { CostMatrix } from "../../../domain/cost-matrix.js";
 import { Optimization, OptimizationStatus } from "../../../domain/optimization.aggregate.js";
 import { OptimizationStopOperationType } from "../../../domain/optimization-stop.js";
@@ -103,7 +106,7 @@ class RecordingRecommendationRepository extends RecommendationRepository {
     throw new Error("Not used by this test.");
   }
 
-  async findPendingByRouteId(): Promise<readonly Recommendation[]> {
+  async findPendingByRouteId(): Promise<readonly LoadedRecommendation[]> {
     throw new Error("Not used by this test.");
   }
 

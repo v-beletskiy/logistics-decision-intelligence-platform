@@ -1,18 +1,22 @@
 import { Module } from "@nestjs/common";
 
 import { GetRecommendationAnalysisContextHandler } from "../app/queries/get-recommendation-analysis-context/get-recommendation-analysis-context.handler.js";
-import { ListRecommendationsByRouteHandler } from "../app/queries/list-recommendations-by-route/list-recommendations-by-route.handler.js";
+import { SearchRecommendationsHandler } from "../app/queries/search-recommendations/search-recommendations.handler.js";
+import { OperationalWorkspaceRouteSummaryModule } from "../infra/operational-workspace/operational-workspace-route-summary.module.js";
 import { RecommendationPersistenceModule } from "../infra/persistence/recommendation-persistence.module.js";
 
 @Module({
-  imports: [RecommendationPersistenceModule],
+  imports: [
+    RecommendationPersistenceModule,
+    OperationalWorkspaceRouteSummaryModule,
+  ],
   providers: [
     GetRecommendationAnalysisContextHandler,
-    ListRecommendationsByRouteHandler,
+    SearchRecommendationsHandler,
   ],
   exports: [
     GetRecommendationAnalysisContextHandler,
-    ListRecommendationsByRouteHandler,
+    SearchRecommendationsHandler,
   ],
 })
 export class RecommendationQueryModule {}

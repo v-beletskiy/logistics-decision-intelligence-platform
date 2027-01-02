@@ -12,6 +12,7 @@ import { IntegrationEventPublisher } from "../../../../../../../shared/app/messa
 import { TrxManager } from "../../../../../../../shared/app/trx/trx-manager.js";
 import { decisionIntelligenceIntegrationEventFactory } from "../../../../../app/decision-intelligence-integration-events.js";
 import { RouteReference } from "../../../../../domain/route-reference.js";
+import { RecommendationRepository } from "../../../../recommendation/domain/recommendation.repository.js";
 import { Optimization } from "../../../domain/optimization.aggregate.js";
 import { OptimizationRepository } from "../../../domain/optimization.repository.js";
 import { OptimizationTriggerPolicy } from "../../../domain/optimization-trigger.policy.js";
@@ -22,6 +23,7 @@ import { QueueOptimizationCommand } from "./queue-optimization.command.js";
 export class QueueOptimizationHandler extends CommandHandler {
   constructor(
     private readonly optimizationRepository: OptimizationRepository,
+    private readonly recommendationRepository: RecommendationRepository,
     private readonly integrationEventPublisher: IntegrationEventPublisher,
     private readonly optimizationTriggerPolicy: OptimizationTriggerPolicy,
     private readonly routeInputQuery: RouteOptimizationInputQuery,
@@ -70,6 +72,20 @@ export class QueueOptimizationHandler extends CommandHandler {
 
       await this.optimizationRepository.add(context.tenantId, optimization);
       eventsFrom.push(optimization);
+
+      // The route lock taken above keeps an optimization from adding another one.
+      const pending = await this.recommendationRepository.findPendingByRouteId(
+        context.tenantId,
+        routeId,
+      );
+      for (const recommendation of pending) {
+        recommendation.aggregate.expire();
+        await this.recommendationRepository.save(
+          context.tenantId,
+          recommendation,
+        );
+        eventsFrom.push(recommendation.aggregate);
+      }
 
       await this.integrationEventPublisher.publish(
         decisionIntelligenceIntegrationEventFactory.create(

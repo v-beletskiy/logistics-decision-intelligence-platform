@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import {
+  composePagination,
   type PaginationResult,
-  validatePagination,
 } from "@logistics-decision-intelligence/querying";
 
 import { Authorized } from "../../../../../../../shared/modules/access-control/app/authorization/authorized.decorator.js";
@@ -53,13 +53,13 @@ export class SearchDriversHandler {
 
     if (mode === "page") {
       return this.driverReadStore.search(criteria, {
-        ...validatePagination({ mode, page, pageSize }),
+        ...composePagination({ mode, page, pageSize }),
         sort: resolvePageSort(sortBy, direction),
       });
     }
 
     return this.driverReadStore.search(criteria, {
-      ...validatePagination({ mode, cursor, pageSize }),
+      ...composePagination({ mode, cursor, pageSize }),
       sort: resolveCursorSort(sortBy, direction),
     });
   }

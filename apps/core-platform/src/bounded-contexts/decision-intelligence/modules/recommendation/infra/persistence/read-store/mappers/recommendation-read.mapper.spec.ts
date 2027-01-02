@@ -7,10 +7,12 @@ test("maps recommendation projection rows to read models", () => {
   const [recommendation] = RecommendationReadMapper.toListItems([
     {
       id: "11111111-1111-4111-8111-111111111111",
+      route_id: "55555555-5555-4555-8555-555555555555",
       optimization_id: "22222222-2222-4222-8222-222222222222",
       type: "OPTIMIZE_ROUTE_PLAN",
       status: "PENDING",
       score: 12,
+      created_at: new Date("2026-01-01T09:00:00.000Z"),
       analysis_status: "COMPLETED",
       summary: "The proposed order reduces distance.",
       confidence: 92,
@@ -44,6 +46,7 @@ test("maps recommendation projection rows to read models", () => {
           description: "The proposed order saves distance.",
         },
       ],
+      totalItems: 1,
     },
   ]);
 
@@ -52,6 +55,7 @@ test("maps recommendation projection rows to read models", () => {
     plannedArrivalAt: "2026-01-01T10:00:00.000Z",
     plannedDepartureAt: "2026-01-01T10:05:00.000Z",
   });
+  assert.equal(recommendation?.createdAt, "2026-01-01T09:00:00.000Z");
   assert.equal(recommendation?.analysisStatus, "COMPLETED");
   assert.equal(recommendation?.analysis?.confidence, 92);
   assert.equal(recommendation?.facts[0]?.improvement, -12);
@@ -65,10 +69,12 @@ test("keeps the stop order when a proposal has an incomplete schedule", () => {
   const [recommendation] = RecommendationReadMapper.toListItems([
     {
       id: "11111111-1111-4111-8111-111111111111",
+      route_id: "55555555-5555-4555-8555-555555555555",
       optimization_id: "22222222-2222-4222-8222-222222222222",
       type: "OPTIMIZE_ROUTE_PLAN",
       status: "PENDING",
       score: 12,
+      created_at: new Date("2026-01-01T09:00:00.000Z"),
       analysis_status: "PENDING",
       summary: null,
       confidence: null,
@@ -88,6 +94,7 @@ test("keeps the stop order when a proposal has an incomplete schedule", () => {
           serviceDurationSeconds: null,
         },
       ],
+      totalItems: 1,
     },
   ]);
   assert.deepEqual(recommendation?.proposedRouteStopIds, [

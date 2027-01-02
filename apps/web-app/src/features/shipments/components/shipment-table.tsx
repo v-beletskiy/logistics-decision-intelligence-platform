@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 import { RoutePath } from "@/shared/domain/route/components/route-path";
 import type { Shipment } from "@/shared/domain/shipment/shipment";
+import type { PageLink } from "@/shared/layout/back-link";
 import {
   formatDateTimeRange,
   formatVolume,
@@ -10,16 +11,14 @@ import {
 import { Badge } from "@/shared/ui/badge/badge";
 import { CellDetail, Table, TableHeader, TableRow } from "@/shared/ui/table";
 
-import type { ShipmentView } from "../domain/shipment-views";
-
 interface ShipmentTableProps {
   readonly shipments: readonly Shipment[];
-  /** The view to return to from a route. */
-  readonly view: ShipmentView;
+  /** The list to return to from a route. */
+  readonly origin: PageLink;
   readonly now: Date;
 }
 
-export function ShipmentTable({ shipments, view, now }: ShipmentTableProps) {
+export function ShipmentTable({ shipments, origin, now }: ShipmentTableProps) {
   return (
     <Table caption="Shipments">
       <TableHeader>
@@ -44,7 +43,7 @@ export function ShipmentTable({ shipments, view, now }: ShipmentTableProps) {
           <ShipmentRow
             key={shipment.id}
             shipment={shipment}
-            view={view}
+            origin={origin}
             now={now}
           />
         ))}
@@ -55,12 +54,12 @@ export function ShipmentTable({ shipments, view, now }: ShipmentTableProps) {
 
 interface ShipmentRowProps {
   readonly shipment: Shipment;
-  /** The view to return to from the route. */
-  readonly view: ShipmentView;
+  /** The list to return to from the route. */
+  readonly origin: PageLink;
   readonly now: Date;
 }
 
-function ShipmentRow({ shipment, view, now }: ShipmentRowProps) {
+function ShipmentRow({ shipment, origin, now }: ShipmentRowProps) {
   const { reference, pickup, delivery, weightKg, volumeM3 } = shipment;
   return (
     <TableRow>
@@ -77,7 +76,7 @@ function ShipmentRow({ shipment, view, now }: ShipmentRowProps) {
         <CellDetail>{formatVolume(volumeM3)}</CellDetail>
       </td>
       <td>
-        <ShipmentRoute shipment={shipment} view={view} />
+        <ShipmentRoute shipment={shipment} origin={origin} />
       </td>
     </TableRow>
   );
@@ -85,8 +84,8 @@ function ShipmentRow({ shipment, view, now }: ShipmentRowProps) {
 
 function ShipmentRoute({
   shipment,
-  view,
-}: Pick<ShipmentRowProps, "shipment" | "view">) {
+  origin,
+}: Pick<ShipmentRowProps, "shipment" | "origin">) {
   const { status, route } = shipment;
   return (
     <div className="flex items-center gap-2">
@@ -94,9 +93,7 @@ function ShipmentRoute({
         <Link
           to="/routes/$routeId"
           params={{ routeId: route.id }}
-          state={{
-            origin: { label: "Shipments", to: "/shipments", search: { view } },
-          }}
+          state={{ origin }}
           className="text-primary underline underline-offset-2"
         >
           {route.reference}

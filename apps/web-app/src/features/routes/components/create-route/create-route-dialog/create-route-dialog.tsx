@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { driversQuery } from "@/shared/domain/driver/driver-queries";
-import { shipmentsQuery } from "@/shared/domain/shipment/shipment-queries";
+import { waitingShipmentsQuery } from "@/shared/domain/shipment/shipment-queries";
 import { vehiclesQuery } from "@/shared/domain/vehicle/vehicle-queries";
 import { Dialog, DialogBody } from "@/shared/ui/dialog";
 import { LoadFailed } from "@/shared/ui/load-failed";
@@ -14,7 +14,7 @@ interface CreateRouteDialogProps {
 }
 
 export function CreateRouteDialog({ onClose }: CreateRouteDialogProps) {
-  const shipments = useQuery(shipmentsQuery());
+  const shipments = useInfiniteQuery(waitingShipmentsQuery());
   const vehicles = useQuery(vehiclesQuery({ status: "AVAILABLE" }));
   const drivers = useQuery(driversQuery({ status: "AVAILABLE" }));
   const failed = [shipments, vehicles, drivers].find(({ data, error }) =>
@@ -29,7 +29,13 @@ export function CreateRouteDialog({ onClose }: CreateRouteDialogProps) {
     >
       {shipments.data && vehicles.data && drivers.data && (
         <CreateRouteForm
-          shipments={shipments.data}
+          shipments={shipments.data.pages.flatMap(({ items }) => items)}
+          moreShipments={{
+            isAvailable: shipments.hasNextPage,
+            isLoading: shipments.isFetchingNextPage,
+            hasFailed: shipments.isFetchNextPageError,
+            load: () => void shipments.fetchNextPage(),
+          }}
           vehicles={vehicles.data}
           drivers={drivers.data}
           now={new Date(shipments.dataUpdatedAt)}

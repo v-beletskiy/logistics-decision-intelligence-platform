@@ -2,6 +2,10 @@ import * as assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 
+import {
+  createPageResult,
+  type PageResult,
+} from "@logistics-decision-intelligence/querying";
 import { Global, Module, VersioningType } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import {
@@ -14,7 +18,11 @@ import { AccessTokenIssuer } from "../../../../../../shared/modules/access-contr
 import { IdentityType } from "../../../../../../shared/modules/access-control/app/identity/identity-type.enum.js";
 import { Role } from "../../../../../../shared/modules/access-control/domain/role.js";
 import { DomainEventBus } from "../../../../../../shared/app/messaging/domain-event-bus.js";
-import { InternalApplicationEventBus } from "../../../../../../shared/app/messaging/internal-application-event-bus.js";
+import {
+  InternalApplicationEventBus,
+  type InternalApplicationEvent,
+} from "../../../../../../shared/app/messaging/internal-application-event-bus.js";
+import { routePlanningClosed } from "../../../../public-api/events/route-planning-closed.application-event.js";
 import {
   APP_CONFIG,
   type AppConfig,
@@ -52,6 +60,15 @@ import {
   ShipmentRepository,
   type LoadedShipment,
 } from "../../../shipment/domain/shipment.repository.js";
+import {
+  RouteReadStore,
+  type RouteDetailsItem,
+  type RouteListItem,
+  type RouteSearchCriteria,
+  type RouteSearchOptions,
+} from "../../app/ports/route-read-store.js";
+import { GetRouteDetailsHandler } from "../../app/queries/get-route-details/get-route-details.handler.js";
+import { SearchRoutesHandler } from "../../app/queries/search-routes/search-routes.handler.js";
 import { RouteController } from "./route.controller.js";
 
 const { privateKey, publicKey } = generateKeyPairSync("ec", {
@@ -76,6 +93,7 @@ const testConfig: AppConfig = {
     privateKeyPem: privateKey,
     publicKeyPem: publicKey,
   },
+  demoTenants: { enabled: false },
   messaging: {
     rabbitMqUrl: "amqp://unused",
     reconnectDelayMs: 1,
@@ -349,6 +367,36 @@ function createSeededShipment(): Shipment {
   return created;
 }
 
+const publishedEvents: InternalApplicationEvent[] = [];
+const readableRouteId = "00000000-0000-4000-8000-000000000099";
+
+class StubRouteReadStore extends RouteReadStore {
+  async search(
+    { tenantId: tenant, statuses }: RouteSearchCriteria,
+    options: RouteSearchOptions,
+  ): Promise<PageResult<RouteListItem>> {
+    const item = { id: tenant, statuses, direction: options.direction };
+    return createPageResult(options, [item as unknown as RouteListItem], 26);
+  }
+
+  async listByIds(): Promise<never> {
+    throw new Error("Not used by this test.");
+  }
+
+  async getDetails(
+    tenant: string,
+    routeId: string,
+  ): Promise<RouteDetailsItem | null> {
+    return tenant === tenantId && routeId === readableRouteId
+      ? ({ id: routeId, reference: "RT-1001" } as RouteDetailsItem)
+      : null;
+  }
+
+  async getAnalysisContext(): Promise<never> {
+    throw new Error("Not used by this test.");
+  }
+}
+
 @Module({
   imports: [TestConfigModule, AccessControlModule],
   controllers: [RouteController],
@@ -361,6 +409,9 @@ function createSeededShipment(): Shipment {
     RecordRouteStopDepartureHandler,
     CompleteRouteHandler,
     CancelRouteHandler,
+    SearchRoutesHandler,
+    GetRouteDetailsHandler,
+    { provide: RouteReadStore, useClass: StubRouteReadStore },
     RoutePlanningPolicy,
     { provide: RouteRepository, useClass: InMemoryRouteRepository },
     { provide: RouteStopRepository, useClass: InMemoryRouteStopRepository },
@@ -370,7 +421,11 @@ function createSeededShipment(): Shipment {
     { provide: DomainEventBus, useClass: DiscardingDomainEventBus },
     {
       provide: InternalApplicationEventBus,
-      useValue: { publish: async () => {} },
+      useValue: {
+        publish: async (event: InternalApplicationEvent) => {
+          publishedEvents.push(event);
+        },
+      },
     },
   ],
 })
@@ -426,6 +481,64 @@ test("Route HTTP slice authenticates, validates, authorizes and executes every u
       })
     ).accessToken;
     const authorization = { authorization: `Bearer ${plannerToken}` };
+
+    const listed = await app.inject({
+      method: "GET",
+      url: "/api/v1/routes",
+      headers: authorization,
+    });
+    assert.equal(listed.statusCode, 200);
+    assert.deepEqual(listed.json(), {
+      mode: "page",
+      items: [{ id: tenantId, direction: "asc" }],
+      page: 1,
+      pageSize: 25,
+      totalItems: 26,
+      totalPages: 2,
+    });
+    for (const [search, statuses] of [
+      ["statuses=DRAFT&statuses=PLANNED", ["DRAFT", "PLANNED"]],
+      ["statuses=COMPLETED", ["COMPLETED"]],
+    ] as const) {
+      const filtered = await app.inject({
+        method: "GET",
+        url: `/api/v1/routes?${search}&direction=desc&page=2&pageSize=10`,
+        headers: authorization,
+      });
+      assert.equal(filtered.statusCode, 200);
+      assert.deepEqual(filtered.json(), {
+        mode: "page",
+        items: [{ id: tenantId, statuses, direction: "desc" }],
+        page: 2,
+        pageSize: 10,
+        totalItems: 26,
+        totalPages: 3,
+      });
+    }
+    for (const search of ["pageSize=101", "page=0", "statuses=UNKNOWN"]) {
+      const invalid = await app.inject({
+        method: "GET",
+        url: `/api/v1/routes?${search}`,
+        headers: authorization,
+      });
+      assert.equal(invalid.statusCode, 400);
+    }
+    const details = await app.inject({
+      method: "GET",
+      url: `/api/v1/routes/${readableRouteId}`,
+      headers: authorization,
+    });
+    assert.equal(details.statusCode, 200);
+    assert.deepEqual(details.json(), {
+      id: readableRouteId,
+      reference: "RT-1001",
+    });
+    const otherTenantDetails = await app.inject({
+      method: "GET",
+      url: `/api/v1/routes/${readableRouteId}`,
+      headers: { authorization: `Bearer ${otherTenantToken}` },
+    });
+    assert.equal(otherTenantDetails.statusCode, 404);
 
     const unauthenticated = await app.inject({
       method: "POST",
@@ -565,6 +678,16 @@ test("Route HTTP slice authenticates, validates, authorizes and executes every u
       headers: { authorization: `Bearer ${otherTenantToken}` },
     });
     assert.equal(tenantIsolated.statusCode, 404);
+
+    assert.deepEqual(
+      publishedEvents
+        .filter(({ type }) => type === routePlanningClosed.type)
+        .map(({ payload }) => payload),
+      [
+        { tenantId, routeId },
+        { tenantId, routeId: secondRouteId },
+      ],
+    );
   } finally {
     await app.close();
   }

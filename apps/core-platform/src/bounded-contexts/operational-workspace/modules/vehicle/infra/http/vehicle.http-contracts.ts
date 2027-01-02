@@ -1,8 +1,11 @@
+import type { PageResult } from "@logistics-decision-intelligence/querying";
 import type { FromSchema } from "json-schema-to-ts";
 
+import type { VehicleListItem } from "../../app/ports/vehicle-read-store.js";
 import type {
   addVehicleCompartmentRequestSchema,
   changeVehicleAvailabilityRequestSchema,
+  searchVehiclesRequestSchema,
   registerVehicleRequestSchema,
   updateVehicleCompartmentRequestSchema,
   updateVehicleDetailsRequestSchema,
@@ -35,6 +38,10 @@ export type AddVehicleCompartmentRequest = FromSchema<
 export type UpdateVehicleCompartmentRequest = FromSchema<
   typeof updateVehicleCompartmentRequestSchema
 >;
+
+export type SearchVehiclesRequest = FromSchema<typeof searchVehiclesRequestSchema>;
+
+export type SearchVehiclesResponse = PageResult<VehicleListItem>;
 
 export interface CreatedVehicleResponse {
   readonly id: string;

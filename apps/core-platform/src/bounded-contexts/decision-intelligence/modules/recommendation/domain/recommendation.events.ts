@@ -22,9 +22,14 @@ export interface RecommendationAnalysisAttachedDomainEvent extends Recommendatio
   readonly type: "RecommendationAnalysisAttachedDomainEvent";
 }
 
+export interface RecommendationAnalysisFailedDomainEvent extends RecommendationDomainEvent {
+  readonly type: "RecommendationAnalysisFailedDomainEvent";
+}
+
 export type RecommendationEvent =
   | RecommendationCreatedDomainEvent
   | RecommendationAcceptedDomainEvent
   | RecommendationRejectedDomainEvent
   | RecommendationExpiredDomainEvent
-  | RecommendationAnalysisAttachedDomainEvent;
+  | RecommendationAnalysisAttachedDomainEvent
+  | RecommendationAnalysisFailedDomainEvent;

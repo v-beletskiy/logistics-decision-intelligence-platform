@@ -28,6 +28,13 @@ const SERVICE_SCOPE_PERMISSIONS: Readonly<
 > = {
   [ServiceScope.RouteAnalysisRead]: [Permission.RouteRead],
   [ServiceScope.RecommendationAnalysisRead]: [],
+  [ServiceScope.DemoDataSeed]: [
+    Permission.VehicleManage,
+    Permission.DriverManage,
+    Permission.ShipmentManage,
+    Permission.RouteUpdate,
+    Permission.AssignmentManage,
+  ],
 };
 
 @Injectable()

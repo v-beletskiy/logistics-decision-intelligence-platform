@@ -1,6 +1,8 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it } from "vitest";
 
+import { mockId } from "@/mocks/database";
+import { server } from "@/mocks/server";
 import { renderApp, signIn } from "@/testing/render-app";
 
 beforeEach(signIn);
@@ -31,4 +33,22 @@ it("falls back to active routes for an unknown view", async () => {
     "aria-pressed",
     "true",
   );
+});
+
+it("asks only for the proposals of the routes on the page", async () => {
+  const requested: string[][] = [];
+  server.events.on("request:start", ({ request }) => {
+    const { pathname, searchParams } = new URL(request.url);
+    if (pathname.endsWith("/recommendations")) {
+      requested.push(searchParams.getAll("routeIds"));
+    }
+  });
+  renderApp("/routes?view=active");
+
+  await screen.findByText("137 km less");
+
+  expect(requested).toHaveLength(1);
+  expect(requested[0]).toContain(mockId("route", 1042));
+  expect(requested[0]).not.toContain(mockId("route", 1035));
+  server.events.removeAllListeners();
 });

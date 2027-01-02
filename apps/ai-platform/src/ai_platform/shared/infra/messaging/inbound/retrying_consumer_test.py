@@ -39,7 +39,9 @@ class FakeMessage:
 
 
 def a_consumer(
-    outcome: bool | Exception, exchange: AsyncMock | None = None
+    outcome: bool | Exception,
+    exchange: AsyncMock | None = None,
+    give_up: AsyncMock | None = None,
 ) -> tuple[RetryingConsumer, AsyncMock]:
     async def handler(message: AbstractIncomingMessage, log: LogFields) -> bool:
         log["event_id"] = "event-1"
@@ -49,7 +51,11 @@ def a_consumer(
 
     retry_exchange = exchange or AsyncMock()
     consumer = RetryingConsumer(
-        SUBSCRIPTION, handler, cast("AbstractExchange", retry_exchange), max_attempts=3
+        SUBSCRIPTION,
+        handler,
+        cast("AbstractExchange", retry_exchange),
+        give_up or AsyncMock(),
+        max_attempts=3,
     )
     return consumer, retry_exchange
 
@@ -137,6 +143,61 @@ async def test_dead_letters_unexpected_errors_after_the_last_attempt() -> None:
     exchange.publish.assert_not_awaited()
 
 
+@pytest.mark.parametrize(
+    ("error", "attempt"),
+    [(RejectedRequestError("bad"), 1), (TransientFailureError("down"), 3)],
+)
+async def test_reports_messages_before_dead_lettering_them(
+    error: Exception, attempt: int
+) -> None:
+    message = FakeMessage({RETRY_HEADER: attempt})
+    give_up = AsyncMock(
+        side_effect=lambda _: message.reject.assert_not_awaited(),
+    )
+    consumer, _ = a_consumer(error, give_up=give_up)
+
+    await consume(consumer, message)
+
+    give_up.assert_awaited_once_with(message)
+    message.reject.assert_awaited_once_with(requeue=False)
+
+
+async def test_does_not_report_messages_that_will_be_retried() -> None:
+    give_up = AsyncMock()
+    consumer, _ = a_consumer(TransientFailureError("down"), give_up=give_up)
+
+    await consume(consumer, FakeMessage({RETRY_HEADER: 2}))
+
+    give_up.assert_not_awaited()
+
+
+async def test_retries_when_the_failure_cannot_be_reported_yet() -> None:
+    give_up = AsyncMock(side_effect=TransientFailureError("database down"))
+    consumer, exchange = a_consumer(RejectedRequestError("bad"), give_up=give_up)
+    message = FakeMessage()
+
+    await consume(consumer, message)
+
+    assert exchange.publish.await_args.args[0].headers[RETRY_HEADER] == 3
+    message.ack.assert_awaited_once()
+    message.reject.assert_not_awaited()
+
+
+@pytest.mark.parametrize("error", [RejectedRequestError("bad"), KeyError("bug")])
+async def test_dead_letters_messages_whose_failure_cannot_be_reported(
+    error: Exception,
+) -> None:
+    consumer, exchange = a_consumer(
+        RejectedRequestError("bad"), give_up=AsyncMock(side_effect=error)
+    )
+    message = FakeMessage()
+
+    await consume(consumer, message)
+
+    message.reject.assert_awaited_once_with(requeue=False)
+    exchange.publish.assert_not_awaited()
+
+
 async def test_leaves_the_message_unsettled_when_the_process_stops() -> None:
     async def handler(message: AbstractIncomingMessage, log: LogFields) -> bool:
         raise asyncio.CancelledError
@@ -145,7 +206,9 @@ async def test_leaves_the_message_unsettled_when_the_process_stops() -> None:
     message = FakeMessage()
 
     with pytest.raises(asyncio.CancelledError):
-        await consume(RetryingConsumer(SUBSCRIPTION, handler, exchange), message)
+        await consume(
+            RetryingConsumer(SUBSCRIPTION, handler, exchange, AsyncMock()), message
+        )
 
     exchange.publish.assert_not_awaited()
     message.ack.assert_not_awaited()
@@ -200,7 +263,7 @@ async def test_consumes_queued_messages_in_order_and_closes_the_iterator() -> No
     first, second = FakeMessage(), FakeMessage()
     first.message_id, second.message_id = "first", "second"
     queue = FakeQueue(first, second)
-    consumer = RetryingConsumer(SUBSCRIPTION, handler, AsyncMock())
+    consumer = RetryingConsumer(SUBSCRIPTION, handler, AsyncMock(), AsyncMock())
 
     await consumer.run(cast("AbstractQueue", queue))
 

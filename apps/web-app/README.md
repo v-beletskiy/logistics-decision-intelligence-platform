@@ -15,8 +15,12 @@ Mock Service Worker answers API requests by default, so no backend is needed.
 Sign in with any email and password. Mocked data resets when you reload.
 
 To call Core Platform instead, set `VITE_API_MOCKING=false` in
-`.env.development.local`. The dev server proxies `/api` to `CORE_API_URL`. Most
-pages still need the mocks, because Core Platform does not serve their data yet.
+`.env.development.local`. The dev server proxies `/api` to `CORE_API_URL`.
+
+`VITE_DEMO_ENABLED=true` shows "Try the demo" on the login page. Core Platform
+must run with `DEMO_TENANTS_ENABLED=true`, which
+[ADR-0004](../../docs/architecture/adrs/core-platform/0004-demo-tenants.md)
+describes.
 
 ## Code
 

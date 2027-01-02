@@ -8,6 +8,7 @@ const [recommendation] = pendingRecommendations();
 
 const meta = {
   component: AnalysisCard,
+  args: { proposal: recommendation! },
   decorators: [
     (Story) => (
       <div className="max-w-sm">
@@ -20,8 +21,12 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Completed: Story = {
-  args: { analysis: recommendation?.analysis },
+export const Completed: Story = {};
+
+export const InProgress: Story = {
+  args: { proposal: { analysisStatus: "PENDING" } },
 };
 
-export const InProgress: Story = {};
+export const Failed: Story = {
+  args: { proposal: { analysisStatus: "FAILED" } },
+};

@@ -14,37 +14,36 @@ import { AcceptRecommendationCommand } from "../../app/commands/accept-recommend
 import { AcceptRecommendationHandler } from "../../app/commands/accept-recommendation/accept-recommendation.handler.js";
 import { RejectRecommendationCommand } from "../../app/commands/reject-recommendation/reject-recommendation.command.js";
 import { RejectRecommendationHandler } from "../../app/commands/reject-recommendation/reject-recommendation.handler.js";
-import { ListRecommendationsByRouteHandler } from "../../app/queries/list-recommendations-by-route/list-recommendations-by-route.handler.js";
-import { ListRecommendationsByRouteQuery } from "../../app/queries/list-recommendations-by-route/list-recommendations-by-route.query.js";
+import { SearchRecommendationsHandler } from "../../app/queries/search-recommendations/search-recommendations.handler.js";
+import { SearchRecommendationsQuery } from "../../app/queries/search-recommendations/search-recommendations.query.js";
 import type {
-  ListRecommendationsRequest,
-  ListRecommendationsResponse,
   RecommendationParams,
+  SearchRecommendationsRequest,
+  SearchRecommendationsResponse,
 } from "./recommendation.http-contracts.js";
-import { RecommendationHttpMapper } from "./recommendation.http-mapper.js";
 import {
-  listRecommendationsRequestPipe,
   recommendationParamsPipe,
+  searchRecommendationsRequestPipe,
 } from "./schemas/index.js";
 
 @Controller({ path: "recommendations", version: "1" })
 export class RecommendationController {
   constructor(
-    private readonly listRecommendationsByRouteHandler: ListRecommendationsByRouteHandler,
+    private readonly searchRecommendationsHandler: SearchRecommendationsHandler,
     private readonly acceptRecommendationHandler: AcceptRecommendationHandler,
     private readonly rejectRecommendationHandler: RejectRecommendationHandler,
   ) {}
 
   @Get()
-  async list(
-    @CurrentUseCaseContext() executionContext: UseCaseContext,
-    @Query(listRecommendationsRequestPipe) request: ListRecommendationsRequest,
-  ): Promise<ListRecommendationsResponse> {
-    const recommendations = await this.listRecommendationsByRouteHandler.exec({
-      context: executionContext,
-      input: new ListRecommendationsByRouteQuery(request.routeId),
+  search(
+    @CurrentUseCaseContext() context: UseCaseContext,
+    @Query(searchRecommendationsRequestPipe)
+    request: SearchRecommendationsRequest,
+  ): Promise<SearchRecommendationsResponse> {
+    return this.searchRecommendationsHandler.exec({
+      context,
+      input: new SearchRecommendationsQuery(request),
     });
-    return RecommendationHttpMapper.toListResponse(recommendations);
   }
 
   @Put(":recommendationId/acceptance")

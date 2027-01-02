@@ -12,10 +12,19 @@ The handler:
    `OptimizationRepository.findActiveByRouteIdForUpdate`;
 3. applies `OptimizationTriggerPolicy` to input versions;
 4. cancels the active Optimization when required and queues the new Aggregate;
-5. publishes `optimizationJobEnqueuedV1` through the transactional outbox.
+5. expires the Route's pending Recommendations, because they describe the old
+   input;
+6. publishes `optimizationJobEnqueuedV1` through the transactional outbox.
 
 The repository serializes this sequence per tenant and Route as defined by Core
 Platform ADR-0003.
+
+## Close Route Optimization
+
+`RoutePlanningClosedHandler` maps `RoutePlanningClosedApplicationEvent` to
+`CloseRouteOptimizationCommand`. Operational Workspace publishes the event when a
+Route starts or is cancelled. The handler cancels the active Optimization and
+expires the Route's pending Recommendations.
 
 ## Execute Optimization
 

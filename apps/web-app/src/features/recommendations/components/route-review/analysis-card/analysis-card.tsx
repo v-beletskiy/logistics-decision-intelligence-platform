@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 
 import type {
+  Recommendation,
   RecommendationAnalysis,
   RecommendationFinding,
 } from "@/shared/domain/recommendation/recommendation";
@@ -43,28 +44,47 @@ const groups: readonly FindingGroup[] = [
 ];
 
 interface AnalysisCardProps {
-  /** Omitted while the analysis is still running. */
-  readonly analysis?: RecommendationAnalysis;
+  readonly proposal: Pick<Recommendation, "analysis" | "analysisStatus">;
 }
 
-export function AnalysisCard({ analysis }: AnalysisCardProps) {
+export function AnalysisCard({
+  proposal: { analysis, analysisStatus },
+}: AnalysisCardProps) {
   return (
     <Card>
       <h2 className="mb-3 flex items-center gap-1.5 font-mono text-xs text-muted-foreground uppercase">
         <Sparkles aria-hidden className="size-3.5 text-ai" />
         AI analysis
       </h2>
-      {analysis ? (
-        <Analysis {...analysis} />
-      ) : (
-        <>
-          <p className="font-medium">Still in progress</p>
-          <p className="text-muted-foreground">
-            It appears here when it is ready. You can already decide.
-          </p>
-        </>
+      {analysis && <Analysis {...analysis} />}
+      {!analysis && analysisStatus === "FAILED" && (
+        <NoAnalysis
+          title="Not available"
+          description="The AI could not analyze this proposal. You can still decide."
+        />
+      )}
+      {!analysis && analysisStatus !== "FAILED" && (
+        <NoAnalysis
+          title="Still in progress"
+          description="It appears here when it is ready. You can already decide."
+        />
       )}
     </Card>
+  );
+}
+
+function NoAnalysis({
+  title,
+  description,
+}: {
+  readonly title: string;
+  readonly description: string;
+}) {
+  return (
+    <>
+      <p className="font-medium">{title}</p>
+      <p className="text-muted-foreground">{description}</p>
+    </>
   );
 }
 

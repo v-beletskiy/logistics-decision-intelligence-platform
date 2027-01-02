@@ -1,6 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it } from "vitest";
 
+import { addWaitingShipments } from "@/mocks/handlers";
 import { renderApp, signIn } from "@/testing/render-app";
 
 beforeEach(signIn);
@@ -31,4 +32,25 @@ it("separates delivered and cancelled shipments", async () => {
 
   expect(await screen.findAllByText("Delivered")).toHaveLength(3);
   expect(screen.getAllByText("Cancelled")).toHaveLength(1);
+});
+
+it("moves between pages and keeps the page in the address", async () => {
+  addWaitingShipments(30);
+  const router = renderApp("/shipments");
+  await screen.findByRole("row", { name: /SH-2100/ });
+  expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+  expect(
+    await screen.findByRole("row", { name: /SH-9029/ }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole("row", { name: /SH-2100/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  expect(router.state.location.search).toEqual({ view: "waiting", page: 2 });
+
+  fireEvent.click(screen.getByRole("button", { name: /Closed/ }));
+  await screen.findAllByText("Delivered");
+  expect(router.state.location.search).toEqual({ view: "closed" });
 });

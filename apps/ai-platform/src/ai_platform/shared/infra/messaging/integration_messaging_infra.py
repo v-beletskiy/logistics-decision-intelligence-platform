@@ -39,6 +39,10 @@ class IntegrationEventConsumer(Protocol):
         """Process one message; return False when it was already processed."""
         ...
 
+    async def give_up(self, message: AbstractIncomingMessage) -> None:
+        """Report that a message will not be processed."""
+        ...
+
 
 class IntegrationMessagingInfra:
     """Turns consumers and the outbox into workloads on one broker connection."""
@@ -57,7 +61,10 @@ class IntegrationMessagingInfra:
         retry_publisher = await self._broker.channel(on_return_raises=True)
         queue = await declare_subscription(subscriber, consumer.subscription)
         retrying_consumer = RetryingConsumer(
-            consumer.subscription, consumer.handle, retry_publisher.default_exchange
+            consumer.subscription,
+            consumer.handle,
+            retry_publisher.default_exchange,
+            consumer.give_up,
         )
         return partial(retrying_consumer.run, queue)
 

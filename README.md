@@ -57,6 +57,18 @@ Prerequisites are Docker Desktop and Docker Compose. Create these files from the
 Core Platform starts one role per process through `PROCESS_ROLE`: `api` serves
 HTTP/gRPC transports and `worker` runs background consumers.
 
+Route optimization needs a road map. Prepare it once:
+
+```bash
+pnpm docker:map:prepare
+```
+
+This downloads about 1.7 GB from [Geofabrik](https://download.geofabrik.de/europe/france.html)
+and covers the regions of the demo data: northern France, from Lille to Dijon and
+from Le Havre to Troyes. Routes elsewhere get wrong distances. To cover other
+regions, change the list in
+[prepare-map.sh](infrastructure/development/osrm/prepare-map.sh).
+
 Configure [local authentication](#local-authentication) and the [AI worker](apps/ai-platform/README.md#recommendation-analysis-worker), then start both applications:
 
 ```bash
@@ -117,7 +129,9 @@ INITIAL_ADMIN_PASSWORD='use-a-local-secret-manager' \
 ```
 
 Local login is `POST /api/v1/auth/tokens`. There is no public registration
-endpoint.
+endpoint. For a tenant with sample data and no account, set
+`DEMO_TENANTS_ENABLED=true` in `apps/core-platform/.env` and use "Try the demo" in
+the Web App.
 
 Stop the stack without deleting development data:
 

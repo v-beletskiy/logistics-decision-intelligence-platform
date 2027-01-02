@@ -5,6 +5,7 @@ export enum Permission {
   RouteRead = "route.read",
   RouteUpdate = "route.update",
 
+  VehicleRead = "vehicle.read",
   VehicleManage = "vehicle.manage",
 
   DriverRead = "driver.read",
@@ -12,6 +13,7 @@ export enum Permission {
 
   DepotManage = "depot.manage",
 
+  ShipmentRead = "shipment.read",
   ShipmentManage = "shipment.manage",
 
   AssignmentManage = "assignment.manage",

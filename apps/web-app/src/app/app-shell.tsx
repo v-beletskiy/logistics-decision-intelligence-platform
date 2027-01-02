@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { endSession, useSession } from "@/shared/auth/session";
+import { endSession, isDemo, useSession } from "@/shared/auth/session";
 import { Logo } from "@/shared/ui/logo";
 
 const navigation: readonly {
@@ -29,6 +29,7 @@ const itemClassName =
 /** The frame around every signed-in page, with the main navigation. */
 export function AppShell({ children }: { readonly children: ReactNode }) {
   const session = useSession();
+  const isInDemo = session !== undefined && isDemo(session);
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -55,12 +56,14 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
         </nav>
         <button
           type="button"
-          title={session && `Signed in as ${session.email}`}
+          title={
+            session?.email ? `Signed in as ${session.email}` : undefined
+          }
           onClick={endSession}
           className={`${itemClassName} ml-auto md:mt-auto md:ml-0`}
         >
           <LogOut aria-hidden className="size-4.5" />
-          Sign out
+          {isInDemo ? "End demo" : "Sign out"}
         </button>
       </aside>
       <main className="min-w-0 flex-1 p-4 md:p-8">{children}</main>

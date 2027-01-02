@@ -2,6 +2,7 @@ from collections.abc import Sequence
 
 from ai_platform.bounded_contexts.ai_platform.modules.recommendation_analysis.composition.recommendation_analysis_worker import (
     create_analyze_recommendation_handler,
+    create_fail_recommendation_analysis_handler,
 )
 from ai_platform.bounded_contexts.ai_platform.modules.recommendation_analysis.infra.messaging.contracts import (
     RecommendationAnalysisContracts,
@@ -35,6 +36,10 @@ def create_ai_platform_consumers(
     )
     return [
         RecommendationAnalysisRequestedConsumer(
-            analysis_contracts, analyze_recommendation
+            analysis_contracts,
+            analyze_recommendation,
+            create_fail_recommendation_analysis_handler(
+                persistence=persistence, contracts=analysis_contracts
+            ),
         )
     ]

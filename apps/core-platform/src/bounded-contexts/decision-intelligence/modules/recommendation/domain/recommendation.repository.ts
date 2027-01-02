@@ -15,7 +15,7 @@ export abstract class RecommendationRepository {
   abstract findPendingByRouteId(
     tenantId: string,
     routeId: RouteReference,
-  ): Promise<readonly Recommendation[]>;
+  ): Promise<readonly LoadedRecommendation[]>;
   abstract findPending(
     tenantId: string,
     limit?: number,

@@ -4,6 +4,8 @@ import { test } from "node:test";
 import {
   integrationEventEnvelopeV1Schema,
   recommendationAnalysisCompletedV1,
+  recommendationAnalysisCompletedV2,
+  recommendationAnalysisFailedV1,
   recommendationAnalysisRequestedV1,
 } from "./index.js";
 
@@ -21,6 +23,8 @@ test("published integration contracts have unique event types and schema identif
   for (const contract of [
     recommendationAnalysisRequestedV1,
     recommendationAnalysisCompletedV1,
+    recommendationAnalysisCompletedV2,
+    recommendationAnalysisFailedV1,
   ]) {
     assert.match(contract.eventType, /\.v[1-9][0-9]*$/);
     assert.ok(!eventTypes.has(contract.eventType));

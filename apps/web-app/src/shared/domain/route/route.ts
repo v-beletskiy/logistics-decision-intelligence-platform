@@ -40,3 +40,11 @@ export interface RouteDetails {
   readonly assignment?: RouteAssignment;
   readonly stops: readonly RouteStop[];
 }
+
+export interface RouteSearch {
+  /** Leave out for routes with any status. */
+  readonly statuses?: readonly RouteStatus[];
+  /** Routes are sorted by start time. */
+  readonly direction: "asc" | "desc";
+  readonly page: number;
+}

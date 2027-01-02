@@ -1,11 +1,17 @@
+import type { PageResult } from "@logistics-decision-intelligence/querying";
 import type { FromSchema } from "json-schema-to-ts";
 
+import type {
+  RouteDetailsItem,
+  RouteListItem,
+} from "../../app/ports/route-read-store.js";
 import type {
   createRouteRequestSchema,
   recordRouteStopArrivalRequestSchema,
   recordRouteStopDepartureRequestSchema,
   routeRouteParamsSchema,
   routeStopRouteParamsSchema,
+  searchRoutesRequestSchema,
 } from "./schemas/index.js";
 
 export type RouteRouteParams = FromSchema<typeof routeRouteParamsSchema>;
@@ -27,3 +33,9 @@ export type RecordRouteStopDepartureRequest = FromSchema<
 export interface CreatedRouteResponse {
   readonly id: string;
 }
+
+export type SearchRoutesRequest = FromSchema<typeof searchRoutesRequestSchema>;
+
+export type SearchRoutesResponse = PageResult<RouteListItem>;
+
+export type RouteDetailsResponse = RouteDetailsItem;

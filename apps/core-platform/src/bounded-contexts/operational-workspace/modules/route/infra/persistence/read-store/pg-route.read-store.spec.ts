@@ -5,6 +5,7 @@ import { RouteStatus } from "../../../domain/route.aggregate.js";
 
 import type { PgDatabase } from "../../../../../../../shared/infra/persistence/pg-database.js";
 import { findRouteAnalysisContextByRouteId } from "./queries/route-analysis-context.find-by-route-id.queries.js";
+import { searchRoutesPage } from "./queries/route.search.queries.js";
 import { PgRouteReadStore } from "./pg-route.read-store.js";
 
 const tenantId = "00000000-0000-4000-8000-000000000010";
@@ -108,4 +109,79 @@ test("returns null when the Route does not exist", async () => {
   ).getAnalysisContext(tenantId, routeId);
 
   assert.equal(result, null);
+});
+
+function databaseWithPage(rows: readonly unknown[]) {
+  const params: unknown[] = [];
+  const database = {
+    exec: async (statement: unknown, input: unknown) => {
+      assert.equal(statement, searchRoutesPage);
+      params.push(input);
+      return rows;
+    },
+  } as unknown as PgDatabase;
+  return { database, params };
+}
+
+test("returns one page of routes with the total", async () => {
+  const { database, params } = databaseWithPage([
+    {
+      id: routeId,
+      reference: "RT-1001",
+      status: "PLANNED",
+      stop_count: 4,
+      origin_city: "Lyon",
+      destination_city: "Dijon",
+      starts_at: new Date("2026-01-01T10:00:00.000Z"),
+      vehicle_registration_number: null,
+      driver_first_name: null,
+      driver_last_name: null,
+      totalItems: 11,
+    },
+  ]);
+
+  const result = await new PgRouteReadStore(database).search(
+    { tenantId, statuses: [RouteStatus.Planned] },
+    { mode: "page", page: 3, pageSize: 5, direction: "desc" },
+  );
+
+  assert.deepEqual(params, [
+    {
+      tenantId,
+      statuses: ["PLANNED"],
+      direction: "desc",
+      offset: 10,
+      limit: 5,
+    },
+  ]);
+  assert.deepEqual(result, {
+    mode: "page",
+    items: [
+      {
+        id: routeId,
+        reference: "RT-1001",
+        status: "PLANNED",
+        stopCount: 4,
+        originCity: "Lyon",
+        destinationCity: "Dijon",
+        startsAt: "2026-01-01T10:00:00.000Z",
+        assignment: undefined,
+      },
+    ],
+    page: 3,
+    pageSize: 5,
+    totalItems: 11,
+    totalPages: 3,
+  });
+});
+
+test("keeps the total when the requested page has no routes", async () => {
+  const { database } = databaseWithPage([{ id: null, totalItems: 11 }]);
+
+  const result = await new PgRouteReadStore(database).search(
+    { tenantId },
+    { mode: "page", page: 9, pageSize: 5, direction: "asc" },
+  );
+
+  assert.deepEqual([result.items, result.totalItems], [[], 11]);
 });

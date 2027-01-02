@@ -3,15 +3,11 @@ import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/shared/api/api-client/api-client";
 import { startSession } from "@/shared/auth/session";
 
+import type { AccessTokenResponse } from "./access-token-response";
+
 interface Credentials {
   readonly email: string;
   readonly password: string;
-}
-
-interface AccessTokenResponse {
-  readonly accessToken: string;
-  /** In seconds. */
-  readonly expiresIn: number;
 }
 
 export function useLogin() {

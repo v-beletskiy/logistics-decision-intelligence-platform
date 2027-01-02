@@ -2,6 +2,10 @@ import * as assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 
+import {
+  createPageResult,
+  type PageResult,
+} from "@logistics-decision-intelligence/querying";
 import { Global, Module, VersioningType } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import {
@@ -41,6 +45,13 @@ import {
   ShipmentRepository,
   type LoadedShipment,
 } from "../../domain/shipment.repository.js";
+import {
+  ShipmentReadStore,
+  type ShipmentListItem,
+  type ShipmentSearchCriteria,
+  type ShipmentSearchOptions,
+} from "../../app/ports/shipment-read-store.js";
+import { SearchShipmentsHandler } from "../../app/queries/search-shipments/search-shipments.handler.js";
 import { ShipmentController } from "./shipment.controller.js";
 
 const { privateKey, publicKey } = generateKeyPairSync("ec", {
@@ -64,6 +75,7 @@ const testConfig: AppConfig = {
     privateKeyPem: privateKey,
     publicKeyPem: publicKey,
   },
+  demoTenants: { enabled: false },
   messaging: {
     rabbitMqUrl: "amqp://unused",
     reconnectDelayMs: 1,
@@ -178,6 +190,16 @@ class InMemoryShipmentRepository extends ShipmentRepository {
   }
 }
 
+class StubShipmentReadStore extends ShipmentReadStore {
+  async search(
+    { tenantId: tenant, stage }: ShipmentSearchCriteria,
+    options: ShipmentSearchOptions,
+  ): Promise<PageResult<ShipmentListItem>> {
+    const item = { id: tenant, stage, direction: options.direction };
+    return createPageResult(options, [item as unknown as ShipmentListItem], 1);
+  }
+}
+
 @Module({
   imports: [TestConfigModule, AccessControlModule],
   controllers: [ShipmentController],
@@ -188,6 +210,8 @@ class InMemoryShipmentRepository extends ShipmentRepository {
     CompletePickupHandler,
     CompleteDeliveryHandler,
     CancelShipmentHandler,
+    SearchShipmentsHandler,
+    { provide: ShipmentReadStore, useClass: StubShipmentReadStore },
     { provide: ShipmentRepository, useClass: InMemoryShipmentRepository },
     { provide: TrxManager, useClass: InMemoryTrxManager },
     { provide: DomainEventBus, useClass: DiscardingDomainEventBus },
@@ -271,6 +295,27 @@ test("Shipment HTTP slice authenticates, validates, authorizes and executes ever
       })
     ).accessToken;
     const authorization = { authorization: `Bearer ${plannerToken}` };
+
+    const listed = await app.inject({
+      method: "GET",
+      url: "/api/v1/shipments?stage=WAITING_FOR_ROUTE&pageSize=50",
+      headers: authorization,
+    });
+    assert.equal(listed.statusCode, 200);
+    assert.deepEqual(listed.json(), {
+      mode: "page",
+      items: [{ id: tenantId, stage: "WAITING_FOR_ROUTE", direction: "asc" }],
+      page: 1,
+      pageSize: 50,
+      totalItems: 1,
+      totalPages: 1,
+    });
+    const unknownStage = await app.inject({
+      method: "GET",
+      url: "/api/v1/shipments?stage=LOST",
+      headers: authorization,
+    });
+    assert.equal(unknownStage.statusCode, 400);
 
     const unauthenticated = await app.inject({
       method: "POST",

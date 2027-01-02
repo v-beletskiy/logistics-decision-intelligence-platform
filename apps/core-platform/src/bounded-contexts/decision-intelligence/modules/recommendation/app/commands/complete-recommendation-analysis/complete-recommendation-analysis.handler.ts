@@ -7,6 +7,7 @@ import { TrxManager } from "../../../../../../../shared/app/trx/trx-manager.js";
 import { Finding } from "../../../domain/finding.entity.js";
 import { RecommendationAnalysis } from "../../../domain/recommendation-analysis.value-object.js";
 import { RecommendationId } from "../../../domain/recommendation-id.js";
+import { RecommendationStatus } from "../../../domain/recommendation.enums.js";
 import { RecommendationRepository } from "../../../domain/recommendation.repository.js";
 import { CompleteRecommendationAnalysisCommand } from "./complete-recommendation-analysis.command.js";
 
@@ -27,6 +28,10 @@ export class CompleteRecommendationAnalysisHandler extends CommandHandler {
         RecommendationId.from(command.recommendationId),
       );
       if (!loaded) throw new AggregateNotFoundException("Recommendation");
+      // The dispatcher decided, or the route changed, before the analysis arrived.
+      if (loaded.aggregate.status !== RecommendationStatus.Pending) {
+        return { result: undefined, eventsFrom: [] };
+      }
 
       const analysis = RecommendationAnalysis.create({
         summary: command.analysis.summary,

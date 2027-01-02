@@ -30,7 +30,8 @@ type ReadonlyDeep<T> = T extends (...arguments_: never[]) => unknown
       : T;
 
 export interface SchemaRegistryOptions {
-  readonly coerceTypes?: boolean;
+  /** `"array"` also turns a single value into an array, as query strings need. */
+  readonly coerceTypes?: boolean | "array";
   readonly useDefaults?: boolean;
 }
 
@@ -136,17 +137,21 @@ function toValidationIssues(
 }
 
 function errorPointer(error: ErrorObject): string {
-  const missingProperty =
-    error.keyword === "required" &&
-    typeof error.params.missingProperty === "string"
-      ? error.params.missingProperty
-      : error.keyword === "additionalProperties" &&
-          typeof error.params.additionalProperty === "string"
-        ? error.params.additionalProperty
-        : undefined;
-  return missingProperty === undefined
+  const property = offendingProperty(error);
+  return property === undefined
     ? error.instancePath
-    : `${error.instancePath}/${escapeJsonPointerToken(missingProperty)}`;
+    : `${error.instancePath}/${escapeJsonPointerToken(property)}`;
+}
+
+/** These keywords report the parent object, not the property at fault. */
+function offendingProperty({
+  keyword,
+  params,
+}: ErrorObject): string | undefined {
+  let property: unknown;
+  if (keyword === "required") property = params.missingProperty;
+  if (keyword === "additionalProperties") property = params.additionalProperty;
+  return typeof property === "string" ? property : undefined;
 }
 
 function escapeJsonPointerToken(token: string): string {

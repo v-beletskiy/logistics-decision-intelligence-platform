@@ -264,6 +264,33 @@ export class Recommendation extends Aggregate<
     ) {
       return false;
     }
+    // A failed analysis may still complete when its request is replayed.
+    this.assertAnalysisCanFinish(normalizedRequestEventId);
+    this._analysis = analysis;
+    this._analysisStatus = RecommendationAnalysisStatus.Completed;
+    this.raiseDomainEvent("RecommendationAnalysisAttachedDomainEvent");
+    return true;
+  }
+
+  /** Records that no analysis will arrive. Returns false if one is settled. */
+  failAnalysis(requestEventId: string): boolean {
+    const normalizedRequestEventId = requireUuid(
+      requestEventId,
+      "Recommendation analysis request event ID",
+    );
+    if (
+      this._analysisStatus !== RecommendationAnalysisStatus.Pending &&
+      this._analysisRequestEventId === normalizedRequestEventId
+    ) {
+      return false;
+    }
+    this.assertAnalysisCanFinish(normalizedRequestEventId);
+    this._analysisStatus = RecommendationAnalysisStatus.Failed;
+    this.raiseDomainEvent("RecommendationAnalysisFailedDomainEvent");
+    return true;
+  }
+
+  private assertAnalysisCanFinish(requestEventId: string): void {
     if (this._status !== RecommendationStatus.Pending) {
       throw new DomainConflictException(
         "Analysis can only be attached to a pending recommendation.",
@@ -271,18 +298,14 @@ export class Recommendation extends Aggregate<
       );
     }
     if (
-      this._analysisStatus !== RecommendationAnalysisStatus.Pending ||
-      this._analysisRequestEventId !== normalizedRequestEventId
+      this._analysisStatus === RecommendationAnalysisStatus.Completed ||
+      this._analysisRequestEventId !== requestEventId
     ) {
       throw new DomainConflictException(
         "Recommendation analysis completion does not match its request.",
         RECOMMENDATION_ERROR_CODES.recommendationAnalysisRequestDoesNotMatch,
       );
     }
-    this._analysis = analysis;
-    this._analysisStatus = RecommendationAnalysisStatus.Completed;
-    this.raiseDomainEvent("RecommendationAnalysisAttachedDomainEvent");
-    return true;
   }
 
   private raiseDomainEvent(type: RecommendationEvent["type"]): void {
@@ -305,7 +328,11 @@ function assertAnalysisLifecycleIsValid(
     status === RecommendationAnalysisStatus.Completed &&
     requestEventId !== undefined &&
     analysis !== undefined;
-  if (!isValidPending && !isValidCompleted) {
+  const isValidFailed =
+    status === RecommendationAnalysisStatus.Failed &&
+    requestEventId !== undefined &&
+    analysis === undefined;
+  if (!isValidPending && !isValidCompleted && !isValidFailed) {
     throw new DomainException(
       "The recommendation analysis lifecycle state is invalid.",
       RECOMMENDATION_ERROR_CODES.recommendationAnalysisLifecycleIsInvalid,
